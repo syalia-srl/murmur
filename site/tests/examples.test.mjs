@@ -42,7 +42,7 @@ async function execute(html, source, options, path) {
     }
   };
   const host = {
-    document: { getElementById: id => elements[id] },
+    document: { currentScript: { textContent: "running script" }, getElementById: id => elements[id] },
     Murmur: { create(...args) {
       assert.deepEqual(structuredClone(args), options ? [options] : []);
       return mic;
@@ -202,20 +202,21 @@ test("Staging binds the CDN, ZIP and digest to one archive", async t => {
 });
 
 // These narrow doubles exercise session transitions without loading media or a browser.
-function playground() {
+function playground(prepare = async () => {}) {
   const elements = {};
   for (const [, id] of page.matchAll(/ id=(\w+)/g)) {
     elements[id] = {
-      id, value: defaults[id] || "", children: [], firstChild: {}, parentElement: {},
+      id, dataset: {}, value: defaults[id] || "", children: [], firstChild: {}, parentElement: {},
       classList: { toggle() {} }, setAttribute() {}, removeAttribute() {}, setSelectionRange() {},
       pause() {}, load() {}, append(child) { this.children.push(child); }
     };
   }
+  elements.examples = { textContent: generator, previousElementSibling: { src: local } };
   elements.settings.elements = Object.keys(defaults).map(id => elements[id]);
   const sessions = [], tracks = [];
   const host = {
-    URL, performance, queueMicrotask,
-    document: { getElementById: id => elements[id], createElement: () => ({}) },
+    URL, performance, queueMicrotask, setTimeout, clearTimeout,
+    document: { currentScript: { textContent: "running script" }, getElementById: id => elements[id], createElement: () => ({}) },
     navigator: { mediaDevices: { async getUserMedia() {
       const track = { stop() { this.stopped = true; } };
       tracks.push(track);
@@ -224,7 +225,10 @@ function playground() {
     window: { addEventListener() {} },
     Murmur: { create(options) {
       const session = {
-        options, events: {}, on(name, callback) { this.events[name] = callback; },
+        options, prepare, events: {}, on(name, callback) {
+          this.events[name] = callback;
+          return () => { delete this.events[name]; };
+        },
         async start(stream) { this.stream = stream; },
         async stop() { return this.emit("corrected", true); },
         async transcribe(file) { this.file = file; return this.emit("file", true); },
@@ -235,7 +239,7 @@ function playground() {
             text, final, complete: final, confirmed: final ? text : "", refined: "", draft: final ? "" : text,
             processedSeconds: 2, coverage: 0.5, strategy: "instant", language: "en", liveMs: 200
           };
-          this.events.update(snapshot);
+          this.events.update?.(snapshot);
           return snapshot;
         }
       };
@@ -253,12 +257,11 @@ test("The active session keeps its options and a manual edit survives Stop and l
   const { elements: ui, tracks, sessions } = playground();
   ui.models.value = "https://example.org/models/";
   ui.settings.oninput();
+  await new Promise(resolve => setImmediate(resolve));
   await ui.run.onclick();
   const [first] = sessions;
   assert.equal(first.stream.getTracks()[0], tracks[0]);
   assert.equal(ui.run.disabled, false);
-  first.events.progress({ loaded: 64, total: null, cached: true });
-  assert.match(ui.progress.textContent, /Cache.*64 bytes/);
   first.emit("first");
   assert.equal(ui.editor.value, "first");
   ui.editor.value = "manual\nedit";
@@ -274,6 +277,8 @@ test("The active session keeps its options and a manual edit survives Stop and l
   assert.equal(ui.score.textContent, "");
   assert.equal(first.destroyed, true);
   assert.equal(tracks[0].stopped, true);
+  assert.ok(ui.run.disabled);
+  await new Promise(resolve => setTimeout(resolve, 320));
   await ui.run.onclick();
   const second = sessions[1];
   assert.equal(second.options.recognition.strategy, "polish");
@@ -289,17 +294,20 @@ test("The active session keeps its options and a manual edit survives Stop and l
 
 test("Worker failure retains the visible result and releases the microphone", async () => {
   const { elements: ui, tracks, sessions } = playground();
+  await new Promise(resolve => setImmediate(resolve));
   await ui.run.onclick();
   sessions[0].emit("partial");
   sessions[0].events.error({ code: "ASSET_LOAD_FAILED", message: "The asset is unavailable." });
   assert.match(ui.status.textContent, /ASSET_LOAD_FAILED/);
   assert.equal(ui.editor.value, "partial");
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(tracks[0].stopped, true);
   assert.equal(ui.run.disabled, false);
 });
 
 test("File input and timed replay release the retained blob on reset", async () => {
   const { elements: ui, tracks, sessions, host } = playground();
+  await new Promise(resolve => setImmediate(resolve));
   const file = new Blob(["fixture"]);
   ui.file.onchange({ target: { files: [file] } });
   await new Promise(resolve => setImmediate(resolve));
@@ -313,8 +321,7 @@ test("File input and timed replay release the retained blob on reset", async () 
     }
   };
   host.setTimeout = setTimeout;
-  host.Murmur.create = () => ({
-    on() {}, async prepare() {}, destroy() {},
+  Object.assign(sessions[0], {
     stream({ sampleRate }) {
       assert.equal(sampleRate, 16000);
       return {
@@ -331,8 +338,9 @@ test("File input and timed replay release the retained blob on reset", async () 
   await assert.rejects(fetch(url));
 });
 
-test("The demo drains a lost microphone before releasing the recognizer", async () => {
+test("The demo drains a lost microphone before returning to idle", async () => {
   const { elements: ui, sessions } = playground();
+  await new Promise(resolve => setImmediate(resolve));
   await ui.run.onclick();
   const [session] = sessions;
   session.stop = async () => {
@@ -343,7 +351,66 @@ test("The demo drains a lost microphone before releasing the recognizer", async 
   };
   session.events.error({ code: "NO_INPUT" });
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(session.destroyed, true);
   assert.equal(ui.after.textContent, "last words");
   assert.match(ui.status.textContent, /last words may be missing/);
+});
+
+test("Input waits for verified readiness and uses the prepared recognizer", async () => {
+  let finish;
+  const { elements: ui, sessions, tracks } = playground(() => new Promise(resolve => { finish = resolve; }));
+  for (const id of ["run", "file", "replay"]) assert.ok(ui[id].disabled);
+  await ui.run.onclick();
+  ui.file.onchange({ target: { files: [new Blob()] } });
+  assert.equal(tracks.length, 0);
+  assert.equal(sessions[0].file, undefined);
+  sessions[0].events.progress({ loaded: 1500000, total: 3000000, cached: true });
+  assert.match(ui.progress.textContent, /Cache.*1.50 \/ 3.00 MB/);
+  assert.ok(ui.run.disabled);
+  finish();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(ui.run.disabled, false);
+  assert.equal(ui.file.disabled, false);
+  assert.equal(ui.replay.disabled, true);
+  await ui.run.onclick();
+  await ui.run.onclick();
+  await ui.run.onclick();
+  assert.equal(sessions.length, 1);
+  assert.equal(tracks.length, 2);
+  assert.equal(ui.demoSource.textContent, "running script");
+  assert.equal(ui.helpers.textContent, generator);
+});
+
+test("A failed integrity check blocks capture until a successful retry", async () => {
+  let attempts = 0;
+  const { elements: ui, tracks, sessions } = playground(async () => {
+    if (!attempts++) throw Object.assign(new Error("Bad model."), { code: "INTEGRITY_FAILED" });
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(ui.modelStatus.textContent, /INTEGRITY_FAILED/);
+  assert.equal(ui.retry.hidden, false);
+  assert.equal(sessions[0].destroyed, true);
+  await ui.run.onclick();
+  assert.equal(tracks.length, 0);
+  ui.retry.onclick();
+  assert.ok(ui.run.disabled);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(ui.run.disabled, false);
+  assert.equal(ui.retry.hidden, true);
+  assert.equal(sessions.length, 2);
+});
+
+test("A stale preparation cannot enable input after a language change", async () => {
+  let finish;
+  const { elements: ui, sessions } = playground(() => new Promise(resolve => { finish = resolve; }));
+  ui.lang.value = "es";
+  ui.settings.oninput();
+  finish();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(sessions[0].destroyed);
+  assert.ok(ui.run.disabled);
+  await new Promise(resolve => setTimeout(resolve, 320));
+  assert.deepEqual(JSON.parse(ui.liveOptions.textContent), { languages: ["es"] });
+  finish();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(ui.run.disabled, false);
 });

@@ -162,6 +162,7 @@ export async function recovery(page, host) {
 export async function replay(page, assets, wav) {
   await page.goto(assets + '/index.html')
   await page.selectOption('#mode','instant')
+  await page.waitForSelector('#file:enabled')
   await page.setInputFiles('#file',wav)
   await page.waitForFunction(() => !document.querySelector('#file').disabled)
   const snapshot = () => page.evaluate(() => JSON.parse(document.querySelector('#event').textContent || 'null'))
