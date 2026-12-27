@@ -654,7 +654,15 @@ footer{padding-block:26px;margin-top:32px;color:var(--text-dim);border-top:1px s
 audio,#file{max-width:100%}
 #file::file-selector-button{min-height:44px}
 #bundle,nav a{min-height:44px;display:inline-flex;align-items:center}
-#event{max-height:25rem;overflow:auto}
+#event,#demoSource,#helpers{max-height:25rem;overflow:auto}
+#modelPanel{margin-bottom:18px;padding:14px 16px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg)}
+#modelStatus{display:block;overflow-wrap:anywhere}
+#modelPanel[data-state=ready] #modelStatus{color:var(--blue-400)}
+#modelPanel[data-state=error] #modelStatus{color:var(--amber-300)}
+#loadBar{display:block;width:100%;height:6px;accent-color:var(--blue-400);margin-top:10px}
+#modelPanel [hidden],#progress:empty,#status:empty{display:none}
+#retry{margin-top:10px}
+#run:disabled,#file:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:850px){body a{display:inline-flex;align-items:center;min-height:44px}}
 @media(max-width:640px){#bundle{width:100%}.top nav{gap:9px}}
 @media(prefers-reduced-motion:reduce){*,*::after,*::before{animation:none!important}}
@@ -670,15 +678,20 @@ audio,#file{max-width:100%}
 <div class=sample id=sample role=group aria-label="Recognition result" tabindex=0><span class=confirmed>Example: </span><span class=refined>The meeting starts </span><span class=draft>at nine.</span></div>
 <div class=legend><span class=confirmed>Confirmed</span><span class=refined>Refined</span><span class=draft>Draft</span></div>
 <hr class=su-divider>
+<div id=modelPanel>
+<strong id=modelStatus role=status>Murmur is preparing the speech model.</strong>
+<progress id=loadBar aria-label="Current file"></progress>
+<small id=progress></small>
+<button class=su-btn id=retry hidden>Retry</button>
+</div>
 <div class=actions>
-<button class=su-mic id=run aria-label="Record"><span class=material-icons aria-hidden=true>mic</span></button>
+<button class=su-mic id=run disabled aria-describedby=modelStatus aria-label="Record"><span class=material-icons aria-hidden=true>mic</span></button>
 <div><b id=playing>Record</b><br><meter id=level aria-label="Input level" min=0 max=1 value=0></meter></div>
 <button class="su-btn su-btn--ghost" id=cancel disabled>Cancel</button>
 <button class="su-btn su-btn--ghost" id=clear>Reset take</button>
 </div>
-<label>Audio file<input class=su-input type=file id=file accept="audio/*"></label>
-<p id=status role=status>The microphone and file picker start a new take.</p>
-<small id=progress></small>
+<label>Audio file<input class=su-input type=file id=file disabled aria-describedby=modelStatus accept="audio/*"></label>
+<p id=status role=status></p>
 <div class=actions>
 <button class=su-btn id=replay disabled>Replay at 1×</button>
 <audio id=player controls hidden aria-label="Last take"></audio>
@@ -686,6 +699,13 @@ audio,#file{max-width:100%}
 <label>Editable transcript<textarea class=su-input id=editor rows=4 aria-describedby=editing></textarea></label>
 <small id=editing>Your first edit pauses automatic changes to this field.</small>
 <button class="su-btn su-btn--ghost" id=resume>Use recognition result</button>
+<details id=demoCode><summary>Live demo code</summary>
+<p>This page reads the JavaScript below directly from its running scripts. The embed example uses your hosting settings separately.</p>
+<h3>Library</h3><a id=sdkUrl></a>
+<h3>Recognizer options</h3><pre id=liveOptions></pre>
+<h3>Playground JavaScript</h3><pre id=demoSource tabindex=0></pre>
+<details><summary>Configuration, examples and scoring</summary><pre id=helpers tabindex=0></pre></details>
+</details>
 <details open><summary>Diagnostics</summary>
 <small id=metrics>The first update will show the recognition strategy.</small>
 <label>Reference passage (optional)<textarea class=su-input rows=2 id=reference></textarea></label>
@@ -721,7 +741,7 @@ audio,#file{max-width:100%}
 <label>Worker directory<input class=su-input id=workers placeholder="Relative to script"></label>
 <small>These paths affect the example code. The playground ignores these paths.</small></details></form><p id=invalid role=alert></p>
 </section></div>
-<section class="su-card su-card--lg" id=embed><div class=line><h2>Embed code</h2><div class="line" id=embedActions>
+<section class="su-card su-card--lg" id=embed><div class=line><h2>Embed example</h2><div class="line" id=embedActions>
 <button id=copy class=su-btn><span class="material-icons mi-inline" aria-hidden=true>content_copy</span>HTML to clipboard</button>
 
 <a id=bundle class="su-btn su-btn--ghost" href="https://github.com/syalia-srl/murmur/releases/download/v0.1.0/murmur-offline-v0.1.0.zip"><span class="material-icons mi-inline" aria-hidden=true>file_download</span>Offline bundle (.zip)</a>
@@ -937,6 +957,83 @@ const hints = {
   periodic: "Murmur checks the current sentence at regular intervals."
 };
 let source = "mic", next, active, recording, edited = false, latest;
+let engine, pending, leaving = false;
+
+const script = document.currentScript;
+$("demoSource").textContent = script.textContent;
+$("helpers").textContent = $("examples").textContent;
+$("sdkUrl").href = $("sdkUrl").textContent = $("examples").previousElementSibling.src;
+
+function modelState(state, message) {
+  $("modelPanel").dataset.state = state;
+  $("modelStatus").textContent = message;
+  $("retry").hidden = state !== "error";
+  $("loadBar").hidden = state !== "loading";
+  $("loadBar").removeAttribute("value");
+  $("progress").textContent = "";
+}
+
+function discard() {
+  clearTimeout(pending);
+  const old = engine;
+  engine = null;
+  old?.mic?.destroy();
+}
+
+function configureDemo() {
+  if (active || leaving) return;
+  if (!next) {
+    discard();
+    $("liveOptions").textContent = "";
+    modelState("invalid", "The settings contain an error.");
+    return;
+  }
+  const key = JSON.stringify(next.options, null, 2);
+  if (engine?.key === key) return;
+  const changed = !!engine;
+  discard();
+  const current = engine = { key, ready: false };
+  $("liveOptions").textContent = key;
+  modelState("loading", "Murmur is loading and checking the speech model.");
+  // A slider or vocabulary edit can produce many changes in quick succession.
+  if (changed) pending = setTimeout(() => prepare(current, next.options), 300);
+  else void prepare(current, next.options);
+}
+
+async function prepare(current, options) {
+  try {
+    if (!window.Murmur) throw new Error("The browser could not load murmur.js.");
+    const mic = current.mic = Murmur.create(options);
+    mic.on("progress", ({ loaded, total, cached }) => {
+      if (current !== engine || current.ready) return;
+      const origin = cached ? "Cache" : "Download";
+      const mb = bytes => (bytes / 1e6).toFixed(2);
+      $("progress").textContent = origin + " · Current file · " + mb(loaded)
+        + (total ? " / " + mb(total) : "") + " MB";
+      if (total) {
+        $("loadBar").max = total;
+        $("loadBar").value = loaded;
+      } else $("loadBar").removeAttribute("value");
+    });
+    await mic.prepare();
+    if (engine !== current) return;
+    current.ready = true;
+    modelState("ready", "Murmur verified both models and the engine is ready.");
+    $("progress").textContent = "TinyASR · en-es-it-pt.tzf.gz · Silero VAD";
+  } catch (error) {
+    if (engine !== current) return;
+    current.mic?.destroy();
+    modelState("error", ["Murmur could not start.", error.code, error.message].filter(Boolean).join(" "));
+  }
+  controls();
+}
+
+$("retry").onclick = () => {
+  if (!window.Murmur) return location.reload();
+  discard();
+  configureDemo();
+  controls();
+};
 
 function render() {
   const mode = $("mode").value;
@@ -976,6 +1073,7 @@ function render() {
     $("copyState").textContent = "The settings contain an error.";
   }
   $("copy").disabled = !next;
+  configureDemo();
   controls();
 }
 
@@ -999,9 +1097,10 @@ function controls() {
   $("run").firstChild.textContent = listening ? "stop" : "mic";
   $("playing").textContent = listening ? "Stop" : "Record";
   $("run").setAttribute("aria-label", $("playing").textContent);
-  $("run").disabled = active ? !listening : !next;
-  $("file").disabled = !!active || !next;
-  $("replay").disabled = !!active || !recording || !next;
+  const ready = next && engine?.ready;
+  $("run").disabled = active ? !listening : !ready;
+  $("file").disabled = !!active || !ready;
+  $("replay").disabled = !!active || !recording || !ready;
   $("cancel").disabled = !active;
   $("clear").disabled = !!active;
 }
@@ -1093,7 +1192,7 @@ function keep(blob) {
 function clearResult() {
   latest = null;
   edit("");
-  for (const id of ["sample", "event", "before", "after", "metrics", "progress", "score"])
+  for (const id of ["sample", "event", "before", "after", "metrics", "score"])
     $(id).textContent = "";
 }
 
@@ -1102,12 +1201,14 @@ function release(take) {
   take.stream?.getTracks().forEach(track => track.stop());
 }
 
-function end(take, message, cancel = false) {
+function end(take, message, cancel = false, failed = false) {
   if (active !== take) return;
   active = null;
-  if (cancel) take.mic?.cancel();
+  for (const unsubscribe of take.listeners) unsubscribe();
+  if (cancel) take.mic.cancel();
   release(take);
-  take.mic?.destroy();
+  if (cancel || failed) discard();
+  configureDemo();
   $("level").value = 0;
   $("status").textContent = message;
   controls();
@@ -1118,7 +1219,7 @@ function fail(take, error) {
   const hint = code === "PERMISSION_DENIED"
     ? "The browser needs microphone permission on HTTPS or localhost."
     : "The troubleshooting guide explains recovery options.";
-  end(take, [code, error.message, hint].filter(Boolean).join(" "));
+  end(take, [code, error.message, hint].filter(Boolean).join(" "), false, code !== "PERMISSION_DENIED");
 }
 
 async function capture(take) {
@@ -1173,8 +1274,6 @@ async function replay(take) {
   const buffer = await context.decodeAudioData(await recording.arrayBuffer());
   if (active !== take) return;
   const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
-  await take.mic.prepare();
-  if (active !== take) return;
   const input = take.mic.stream({ sampleRate: rate });
   const size = rate * 0.04;
   take.start = performance.now();
@@ -1202,23 +1301,18 @@ function complete(take, result) {
 }
 
 async function begin(kind, file) {
-  if (active || !next) return;
-  const take = active = { gap: 0 };
+  if (active || !next || !engine?.ready) return;
+  const take = active = { gap: 0, mic: engine.mic, listeners: [] };
   $("player").pause();
   if (kind !== "replay") keep(file);
   clearResult();
   controls();
   $("status").textContent = "The session is starting.";
   try {
-    if (!window.Murmur) throw new Error("The page could not load murmur.js.");
-    const mic = take.mic = Murmur.create(next.options);
-    const on = (name, handler) => mic.on(name, event => {
+    const mic = take.mic;
+    const on = (name, handler) => take.listeners.push(mic.on(name, event => {
       if (active === take) handler(event);
-    });
-    on("progress", ({ loaded, total, cached }) => {
-      const origin = cached == null ? "Assets" : cached ? "Cache" : "Download";
-      $("progress").textContent = origin + " · " + loaded + (total == null ? "" : " / " + total) + " bytes";
-    });
+    }));
     on("state", ({ state }) => {
       if (state !== "idle") $("status").textContent = "Session · " + state;
     });
@@ -1263,9 +1357,17 @@ $("cancel").onclick = () => {
   controls();
 };
 window.addEventListener("pagehide", () => {
+  leaving = true;
   if (active) end(active, "The session ended.");
+  discard();
   keep(null);
   controls();
+});
+window.addEventListener("pageshow", event => {
+  if (event.persisted) {
+    leaving = false;
+    render();
+  }
 });
 render();
 </script>
