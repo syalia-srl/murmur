@@ -1,0 +1,1 @@
+Murmur turns speech into text on the device. A browser page can show early words while someone speaks and review them when the speaker pauses. The application decides which words enter a message. The model supports English and Spanish. Names, numbers and negations still need human review.

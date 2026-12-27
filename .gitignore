@@ -1,0 +1,14 @@
+.claude/worktrees/
+.superpowers/
+target/
+.venv/
+__pycache__/
+*.onnx
+*.gguf
+models/
+/dist/
+/node_modules/
+/docs/site/
+/docs/build/
+/docs/.scriptorium/
+/docs/print.pdf

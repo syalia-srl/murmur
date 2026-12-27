@@ -1,0 +1,50 @@
+Murmur browser engine, 2026-12-27
+
+Murmur includes a modified TinyASR engine. TinyASR distributes
+the engine and model files under GPL-3.0-or-later. The file LICENSE contains
+GPL version 3. The software carries no warranty. Murmur contributors distribute
+their engine changes and the classic worker under GPL-3.0-or-later.
+
+Upstream source and weights
+https://github.com/dkaraush/tinyasr/tree/70dc7786290e6481693242ab9f296b6e446576e1
+
+The upstream README identifies YODAS v3 (ESPnet, CC BY 3.0) as the main
+training corpus. The dataset card lists attribution for the individual sources.
+https://huggingface.co/datasets/espnet/yodas3
+https://creativecommons.org/licenses/by/3.0/
+
+The shared multilingual recognizer uses models/en-es-it-pt.tzf.gz (Git blob
+fa7fd4dd5521159511303a93b307cef17dfbd7b7). The recognizer selects English
+or Spanish by comparing language-conditioned token probabilities. It needs
+no separate language weights. TinyASR reads the Silero speech detector from
+models/silero_vad.onnx.gz (Git blob a7c248644718ed29544de783889463a292995045).
+The file models.sha256 identifies both compressed artifacts.
+
+TinyASR credits the Silero Team and identifies Silero VAD as MIT-licensed.
+Silero-MIT.txt reproduces the notice from https://github.com/snakers4/silero-vad.
+The uncompressed ONNX file matches Git blob
+f3aa68d990e039c19832edc9c04f79e473bf71b3 in the Silero repository at
+src/silero_vad/data/silero_vad.onnx. The build redistributes the original
+compressed files from TinyASR without modifying either model.
+
+Murmur contributors changed the session and C interface for streaming-only
+and interval-based recognition, added live language selection, limited
+decoder history, exposed reviewed sample ranges, added contextual joiner scores and changed the Cargo
+workspace and browser build on 2026-12-27. The Rust build links the local
+tinyasr crate and Rust 1.96.0 standard library. Cargo resolves no registry
+dependencies. Rust.html lists the standard library contributors, licenses
+and bundled dependencies. The worker uses browser APIs without an external
+runtime or ONNX library.
+
+Murmur contributors also adjusted the Periodic buffer cut and replaced
+machine-specific optional test paths on 2026-12-27. The project distributes
+Murmur source code under GNU GPL version 3 or later without warranty.
+The release provides matching source, scripts, model files and build instructions:
+https://github.com/syalia-srl/murmur/releases/download/v0.1.0/murmur-source-v0.1.0.zip
+
+The demo and guide embed the following third-party fonts. Each font keeps
+its own terms. The accompanying licenses directory includes their notices.
+Inter (Inter Project Authors): SIL OFL 1.1, https://github.com/rsms/inter
+Space Grotesk (Space Grotesk Project Authors): SIL OFL 1.1,
+https://github.com/floriankarsten/space-grotesk
+Material Icons (Google): Apache 2.0, https://github.com/google/material-design-icons

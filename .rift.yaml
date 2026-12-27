@@ -1,0 +1,49 @@
+# Doc gates for murmur. Run with `make test` (which runs `rift check`).
+# The block below is the workspace's standard agent-docs block; each rule's
+# reason is in the writing-agent-docs know-how.
+
+rules:
+
+  # Docs that name files nobody wrote are the drift nobody notices.
+  - name: "every file path named in the agent docs exists"
+    severity: warning
+    extract:
+      file: ["AGENTS.md", "DESIGN.md", "know-how/*.md"]
+      regex: '`((?!repos/|vault/|bin/|https?:)[A-Za-z0-9_-]+/[A-Za-z0-9_./-]+\.(?:md|ya?ml|py|toml|json|sh))`'
+    require:
+      exists: true
+
+  # The know-how menu is a grep over this line; a doc without it is invisible.
+  - name: "every know-how doc carries a single-line when: in its frontmatter"
+    severity: warning
+    contain:
+      in: "know-how/*.md"
+      zone: { before: '^# ' }
+      matches: '\A---\n(?:.*\n)*?when: \S.*\n(?:.*\n)*?---\n'
+
+  # forbid masks inline code; extracting from the raw file and requiring a file
+  # that never exists reports every name, which is the ban.
+  - name: "AGENTS.md names no individual know-how doc"
+    severity: warning
+    extract:
+      file: "AGENTS.md"
+      regex: '(know-how/[A-Za-z0-9_-]+\.md)'
+    require:
+      in: "this-file-never-exists.md"
+
+  # Status goes stale one commit later; it belongs in git, not in AGENTS.md.
+  - name: "AGENTS.md carries no status log"
+    severity: warning
+    extract:
+      list: ['Task \d+ done', '\d+ tests\b', 'shipped \(20\d\d-', 'as of 20\d\d-', 'current status']
+    forbid:
+      in: "AGENTS.md"
+      as: regex
+      case_insensitive: true
+
+  - name: The project book covers the public recognizer and PCM methods.
+    severity: error
+    extract:
+      list: ['Murmur.create(', 'prepare(', 'on(', 'start(', 'stop(', 'transcribe(', 'stream(', 'push(', 'finish(', 'cancel(', 'destroy(']
+    require:
+      in: 'docs/chapters/*.md'

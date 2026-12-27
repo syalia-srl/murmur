@@ -1,0 +1,9 @@
+{
+  "name": "murmur",
+  "private": true,
+  "devDependencies": {
+    "playwright": "1.66.1"
+  },
+  "version": "0.1.0",
+  "license": "GPL-3.0-or-later"
+}

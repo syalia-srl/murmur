@@ -1,0 +1,10 @@
+theme: book
+vars: {title: Murmur}
+files:
+  - chapters/00-index.md
+  - chapters/01-quick-start.md
+  - chapters/02-usage.md
+  - chapters/03-development.md
+outputs:
+  site: {format: docs, dir: site}
+  print: {format: pdf}

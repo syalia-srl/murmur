@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Murmur device trials</title>
+<style>
+body{max-width:42rem;margin:auto;padding:1rem;font:1rem/1.5 system-ui;color:#17233c}
+label,textarea,input,button,select{display:block;width:100%;margin:.5rem 0;min-height:44px;font:inherit;box-sizing:border-box}
+button{color:white;background:#15469c;border:none;border-radius:6px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+<h1>Murmur device trials</h1>
+<p>The browser plays a local file through the microphone pipeline at speaking speed. The recording and transcript stay in this tab. The report contains measurements only.</p>
+<label>Consented speech <input type=file accept="audio/*" id=file></label>
+<label>Reference <textarea id=reference></textarea></label>
+<label>Terms separated by commas <input id=terms></label>
+<label>Strategy <select id=mode><option>instant</option><option>background</option><option>polish</option><option>periodic</option></select></label>
+<button id=run>Timed replay</button>
+<p role=status id=status></p>
+<p id=live></p>
+<pre id=report></pre>
+<script src="./murmur/murmur.js"></script>
+<script src="./score.js"></script>
+<script>
+const el = id => document.getElementById(id)
+const now = () => performance.now()
+el('run').onclick = async () => {
+  const file = el('file').files[0]
+  if (!file) return el('status').textContent = 'The trial requires a local file.'
+  el('run').disabled = true
+  const requested = el('mode').value
+  const reference = el('reference').value, terms = el('terms').value.split(',')
+  const mic = Murmur.create({ recognition: { strategy: requested } })
+  let context, output, source
+  try {
+    el('status').textContent = 'Murmur is preparing the model.'
+    context = new AudioContext()
+    await context.resume()
+    const buffer = await context.decodeAudioData(await file.arrayBuffer())
+    const samples = buffer.getChannelData(0)
+    const onset = samples.findIndex(x => Math.abs(x) > 0.02) / buffer.sampleRate
+    output = context.createMediaStreamDestination()
+    source = context.createBufferSource()
+    source.buffer = buffer
+    source.connect(output)
+    const cold = now()
+    await mic.prepare()
+    const prepareMs = now() - cold
+    await mic.start(output.stream)
+    let first, previous = '', gap = 0, stop
+    const start = now()
+    let last = start
+    mic.on('update', ({text}) => {
+      if (text === previous) return
+      const t = now()
+      if (!stop && text) {
+        first ??= t
+        gap = Math.max(gap, t - last)
+        last = t
+      }
+      previous = el('live').textContent = text
+    })
+    el('status').textContent = 'The trial is running.'
+    await new Promise((resolve, reject) => {
+      source.onended = resolve
+      mic.on('error', reject)
+      source.start()
+    })
+    stop = now()
+    const before = previous
+    const result = await mic.stop()
+    const finishMs = now() - stop
+    const {strategy, coverage, complete, processedSeconds, liveMs} = result
+    const report = {requested, strategy, seconds:buffer.duration, prepareMs,
+      firstMs:first ? first-start : null, onsetSeconds:onset >= 0 ? onset : null,
+      fromOnsetMs:first && onset >= 0 ? first-start-onset*1000 : null,
+      gapMs:Math.max(gap,stop-last), finishMs, complete, processedSeconds, liveMs, coverage,
+      atStop:score(reference,before,terms), final:score(reference,result.text,terms)}
+    el('report').textContent += JSON.stringify(report,null,2)+'\n'
+    el('status').textContent = 'The trial has finished.'
+  } catch (e) {
+    el('status').textContent = e.message
+  } finally {
+    mic.destroy()
+    source?.disconnect()
+    output?.stream.getTracks().forEach(track => track.stop())
+    await context?.close()
+    el('run').disabled = false
+  }
+}
+</script>
+</html>

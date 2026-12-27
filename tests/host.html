@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Murmur host</title>
+<script src="./murmur/murmur.js"></script>
+<label>Audio file <input id="audio" type="file" accept="audio/*"></label>
+<output id="text"></output>
+<script>
+const mic = Murmur.create()
+const field = document.querySelector('#audio')
+const output = document.querySelector('#text')
+mic.on('update', snapshot => { output.textContent = snapshot.text })
+field.onchange = async () => {
+  field.disabled = true
+  try { await mic.transcribe(field.files[0]) }
+  catch (error) { output.textContent = error.message }
+  finally { field.disabled = false }
+}
+</script>
+</html>

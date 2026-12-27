@@ -1,0 +1,49 @@
+name: tests
+on:
+  push:
+    branches: [main, 'release/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ fromJSON(github.event.repository.private && '["self-hosted","ci"]' || '["ubuntu-24.04"]') }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: astral-sh/setup-uv@v6
+      - run: uv python install 3.12
+      - run: |
+          echo "$(dirname "$(uv python find --managed-python 3.12)")" >> "$GITHUB_PATH"
+          uv tool install --python 3.12 git+https://github.com/gia-uh/rift@v0.8.1
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.96.0
+      - if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: make affected
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: make test
+      - if: startsWith(github.ref, 'refs/heads/release/')
+        env:
+          MURMUR_ASSETS: ${{ runner.temp }}/murmur-assets
+        run: |
+          rustup target add wasm32-unknown-unknown
+          rustup component add rust-docs
+          mkdir -p "$MURMUR_ASSETS"
+          while read -r hash file; do
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/dkaraush/tinyasr/70dc7786290e6481693242ab9f296b6e446576e1/models/$file" -o "$MURMUR_ASSETS/$file"
+          done < engine/models.sha256
+          npm ci --ignore-scripts
+          npx playwright install chromium firefox webkit
+          scripts/preflight.sh
+          make release-test
