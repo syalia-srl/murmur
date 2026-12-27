@@ -122,7 +122,33 @@ async function check(name, host, assets) {
     assert.equal(await demo.evaluate(() => typeof globalThis.Murmur), 'undefined')
     assert.equal(await demo.evaluate(() => performance.getEntriesByType('resource')
       .filter(e => /workers|models|wasm/.test(e.name)).length), 0)
+    let releaseModel
+    const held = new Promise(resolve => { releaseModel = resolve })
+    const model = '**/models/en-es-it-pt.tzf.gz'
+    await demo.route(model, async route => {
+      await held
+      await route.fulfill({body:'corrupt model'})
+    }, {times:1})
+    const request = demo.waitForRequest(model)
     await demo.goto(assets + '/index.html')
+    await request
+    for (const id of ['run','file','replay']) assert(await demo.isDisabled('#' + id))
+    releaseModel()
+    await demo.waitForSelector('#retry:visible')
+    assert.match(await demo.innerText('#modelStatus'), /INTEGRITY_FAILED/)
+    for (const id of ['run','file','replay']) assert(await demo.isDisabled('#' + id))
+    await demo.click('#retry')
+    await demo.waitForSelector('#file:enabled')
+    assert(await demo.isEnabled('#run'))
+    assert(await demo.isDisabled('#replay'))
+    assert(await demo.evaluate(() => {
+      const byId = id => document.getElementById(id)
+      return byId('demoSource').textContent === document.scripts[document.scripts.length - 1].textContent &&
+        byId('helpers').textContent === byId('examples').textContent &&
+        byId('sdkUrl').href === document.querySelector('script[src]').src
+    }))
+    await demo.locator('#demoCode > summary').click()
+    assert.match(await demo.innerText('#demoSource'), /await mic.prepare\(\)/)
     assert.match(await demo.innerText('#sample'), /meeting/)
     for (const width of [390,850]) {
       await demo.setViewportSize({width,height:844})
@@ -161,6 +187,7 @@ async function check(name, host, assets) {
       await example(type,type === 'pcm' ? 'periodic' : 'instant','local',type)
     }
     await demo.selectOption('#mode','polish')
+    await demo.waitForSelector('#file:enabled')
     await demo.setInputFiles('#file',join(tmp,'en.wav'))
     await demo.waitForFunction(() => document.querySelector('#editor').value.length > 0)
     await demo.fill('#editor','A manual edit.')
