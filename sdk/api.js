@@ -2,26 +2,19 @@ let serial = 0
 const invalid = () => fault('INVALID_OPTIONS', 'The recognition options are invalid.')
 const busy = () => fault('BUSY', 'The recognizer already has an active session.')
 const destroyed = () => fault('DESTROYED', 'The application destroyed this recognizer.')
-const defaults = { strategy: 'background', segmentMs: 6000, maxFinishMs: 1800,
-  intervalMs: 2560, beamSize: 1, batchMs: 40 }
-
 function validate(object, names) {
   if (!object || typeof object !== 'object' || Array.isArray(object) ||
       Object.keys(object).some(k => !names.includes(k))) throw invalid()
 }
 
 function configure(options) {
-  validate(options, ['recognition', 'languages', 'vocabulary', 'assets'])
-  const { recognition = {}, languages = ['es', 'en'], vocabulary = {}, assets = {} } = options
-  validate(recognition, Object.keys(defaults))
+  validate(options, ['mode', 'finishBudgetMs', 'languages', 'vocabulary', 'assets'])
+  const { mode, finishBudgetMs, languages = ['es', 'en'], vocabulary = {}, assets = {} } = options
+  if (mode !== undefined && !['realtime', 'batch'].includes(mode)) throw invalid()
+  if (finishBudgetMs !== undefined && (mode !== 'realtime' || !Number.isInteger(finishBudgetMs) ||
+      finishBudgetMs < 0 || finishBudgetMs > 3000)) throw invalid()
   validate(vocabulary, ['words', 'replacements'])
   validate(assets, ['models', 'wasm', 'workers'])
-  const r = { ...defaults, ...recognition }
-  const range = (n, low, high, step = 1) => Number.isInteger(n) && n >= low && n <= high && n % step === 0
-  if (!['background', 'instant', 'periodic', 'polish'].includes(r.strategy) ||
-      !range(r.segmentMs, 3000, 10000) || !range(r.maxFinishMs, 600, 1900) ||
-      !range(r.intervalMs, 320, 8000, 320) || ![1, 2, 4].includes(r.beamSize) ||
-      !range(r.batchMs, 40, 320, 40)) throw invalid()
   if (!Array.isArray(languages) || !languages.length || new Set(languages).size !== languages.length ||
       !languages.every(l => l === 'en' || l === 'es')) throw invalid()
   const { words = [], replacements = {} } = vocabulary
@@ -38,7 +31,7 @@ function configure(options) {
       paths[k] = url
     } catch { throw invalid() }
   }
-  return { paths, rules: rulesFor(replacements), settings: { recognition: r,
+  return { paths, rules: rulesFor(replacements), settings: { mode, finishBudgetMs: finishBudgetMs ?? 3000,
     languages: [...languages], words: [...words] } }
 }
 
@@ -80,6 +73,14 @@ class Recognizer {
     this.loader = this.loading = this.live = this.helper = this.warming = null
   }
 
+  warmHelper(loader) {
+    this.warming = loader.open().then(helper => {
+      if (this.loader === loader) this.helper = helper
+    }, () => {
+      for (const worker of loader.channels) if (worker !== this.live) worker.close()
+    }).finally(() => loader.files.clear())
+  }
+
   load() {
     if (this.loading) return this.loading
     const loader = this.loader = new Loader(this.paths, event => {
@@ -90,12 +91,8 @@ class Recognizer {
         const live = await loader.open()
         if (this.loader !== loader) throw cancelled()
         this.live = live
-        if (this.settings.recognition.strategy === 'background') {
-          this.warming = loader.open().then(helper => {
-            if (this.loader === loader) this.helper = helper
-          }, () => {
-            for (const worker of loader.channels) if (worker !== live) worker.close()
-          }).finally(() => loader.files.clear())
+        if (this.settings.mode === 'realtime' || this.session?.mode === 'realtime') {
+          this.warmHelper(loader)
         } else loader.files.clear()
       } catch (error) {
         if (this.loader !== loader) throw cancelled()

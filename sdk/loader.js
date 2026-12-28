@@ -14,6 +14,10 @@ class Channel {
     worker.onmessage = ({ data }) => {
       const job = this.pending
       if (!job || !['sessionId', 'revision', 'start', 'end'].every(k => data?.[k] === job.meta[k])) return
+      if (data.type === 'piece' && job.onPiece) {
+        try { job.onPiece(data) } catch (error) { job.reject(error) }
+        return
+      }
       this.pending = null
       if (data.type === 'error') job.reject(fault(data.code, data.message))
       else if (data.type !== job.expected) job.reject(fault('WORKER_FAILED', 'The worker returned an unexpected reply.'))
@@ -21,13 +25,13 @@ class Channel {
     }
   }
 
-  request(type, sessionId, fields = {}, start = 0, end = start) {
+  request(type, sessionId, fields = {}, start = 0, end = start, onPiece) {
     const expected = { init: 'ready', start: 'started', push: 'result', finish: 'result',
       correct: 'corrected', reset: 'reset' }[type]
     const meta = { type, sessionId, revision: ++this.revision, start, end }
     const task = this.queue.then(() => new Promise((resolve, reject) => {
       if (this.failure) return reject(this.failure)
-      this.pending = { meta, expected, resolve, reject }
+      this.pending = { meta, expected, resolve, reject, onPiece }
       const transfer = Object.values(fields).filter(ArrayBuffer.isView).map(view => view.buffer)
       this.worker.postMessage({ ...meta, ...fields }, transfer)
     }))

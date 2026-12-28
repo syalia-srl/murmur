@@ -1,11 +1,11 @@
 # Static playground
 
-Integration copies the root `index.html` and `help.html` beside `murmur/` and includes the same guide in the archive. Both pages embed their styles and fonts. The private playground reads only `./murmur/murmur.js` and its runtime assets. It links to the adjacent `murmur-offline-v0.1.0.zip`. Custom paths change exported HTML only.
+Integration copies the root `index.html` and `help.html` beside `murmur/` and includes the same guide in the archive. Both pages embed their styles and fonts. The private playground reads only `./murmur/murmur.js` and its runtime assets. It links to the adjacent `murmur-offline-v0.2.0.zip`. Custom paths change exported HTML only.
 
 After packaging, the following command writes the private page with the measured archive size and digest. The destination directory already contains the archive.
 
 ```bash
-node site/stage.mjs dist/murmur-offline-v0.1.0.zip dist/index.html private
+node site/stage.mjs dist/murmur-offline-v0.2.0.zip dist/index.html private
 ```
 
 The staging script derives the tag from the ZIP name, counts bytes and hashes the ZIP with SHA-256. It fills `#bundleInfo`, the `#bundle` URL and the generator’s `cdnScript`. The release job can replace the final argument with `release` after approval. That mode also changes the runtime script tag and the default hosting selection. It writes one local file and publishes nothing.

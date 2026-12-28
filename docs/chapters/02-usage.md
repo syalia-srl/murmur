@@ -12,6 +12,10 @@ A host that calls start(stream) keeps control of the tracks. A host that calls t
 
 ## Accuracy and latency
 
-Background reviews segments while the live decoder runs. A missed deadline can reduce coverage. Instant skips correction. Periodic refreshes the open sentence internally. Its coverage counts overlapping review intervals once. Polish stores the take locally for a later pass. A browser that denies temporary storage can reject Polish. The host can choose Instant before it retries.
+Microphone, MediaStream and PCM sessions default to Realtime. Files default to Batch. An explicit mode applies to all inputs.
+
+The call `Murmur.create({ mode: "realtime", finishBudgetMs: 2000 })` allows two seconds for optional corrections after Stop. The default budget is 3000 ms. An integer from 0 to 3000 controls the wait. Zero skips further waiting. The decoder always finishes the captured audio even if recognition outlasts the budget. Realtime displays a draft and prioritizes the last pending phrase when time allows.
+
+The call `Murmur.create({ mode: "batch" })` processes complete phrases with context. Batch accepts no finish budget. Files skip live decoding. Microphone and PCM sessions encrypt temporary chunks in IndexedDB until the take closes. A storage failure rejects the take. Batch updates report progress between 0 and 1 and estimate remainingMs once the worker has processed audio. The separate coverage field measures optional second passes and stays at zero in Batch.
 
 The languages array restricts decoding to es or en when the speaker uses one language. The vocabulary.words list favors likely terms during decoding. The vocabulary.replacements map enforces whole phrases before confirmation. The playground measures word error rate only when the speaker supplies a reference.

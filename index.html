@@ -783,7 +783,7 @@ dialog .codebox pre{max-height:calc(94dvh - 8rem)}
 <button class=su-btn id=retry hidden>Retry</button>
 <form id=settings class=fields>
 <label>Language<select class=su-input id=lang aria-describedby=languages><option value=auto>Auto</option><option value=es>Spanish</option><option value=en>English</option></select></label>
-<label>Correction<select class=su-input id=mode aria-describedby=hint><option value=background>Background</option><option value=instant>Instant</option><option value=polish>Polish</option><option value=periodic>Periodic</option></select></label>
+<label>Mode<select class=su-input id=mode aria-describedby=hint><option value=realtime>Realtime</option><option value=batch>Batch</option></select></label>
 </form>
 <small id=languages hidden>Auto covers Spanish and English.</small>
 <small id=hint></small>
@@ -815,12 +815,9 @@ dialog .codebox pre{max-height:calc(94dvh - 8rem)}
 <details class=fold id=advanced><summary>Advanced settings</summary>
 <div class=line><small>Changes apply to the next take.</small><button class="su-btn su-btn--ghost" id=reset>Defaults</button></div>
 <div class=fields>
-<div><h3>Timing and search</h3><a href="./help.html#tune">Mode and timing guide</a>
-<label id=seg>Segment target <b id=segN></b><input form=settings type=range id=segment min=3 max=10 value=6></label>
-<label id=fin>Finish budget <b id=finN></b><input form=settings type=range id=budget min=600 max=1900 step=100 value=1800></label>
-<label id=per>Correction interval <b id=perN></b><input form=settings type=range id=every min=320 max=8000 step=320 value=2560></label>
-<label id=search>Search width<select form=settings class=su-input id=beam><option>1</option><option>2</option><option>4</option></select></label>
-<label>Audio batch <b id=batchN></b><input form=settings type=range id=batch min=40 max=320 step=40 value=40></label>
+<div><h3>Recognition</h3><a href="./help.html#tune">Mode and timing guide</a>
+<label id=fin>Finish budget <b id=finN></b><input form=settings type=range id=budget min=0 max=3000 step=500 value=3000></label>
+<small id=budgetHelp>The budget limits optional corrections after Stop. Murmur always finishes decoding the captured audio.</small>
 </div>
 <div><h3>Technical vocabulary</h3><a href="./help.html#terms">Vocabulary guide</a>
 <label>Preferred terms, separated by commas<input form=settings class=su-input id=terms placeholder="Docker, GitHub, PostgreSQL"></label>
@@ -829,7 +826,7 @@ dialog .codebox pre{max-height:calc(94dvh - 8rem)}
 </div></details>
 <details class=fold id=diagnostics><summary>Diagnostics</summary>
 <p>TinyASR uses en-es-it-pt.tzf.gz and Silero VAD detects speech.</p>
-<small id=metrics>The first update shows the recognition strategy.</small>
+<small id=metrics>The first update shows the recognition mode.</small>
 <label>Reference passage (optional)<textarea class=su-input rows=2 id=reference></textarea></label>
 <small id=score></small>
 <div class=fields><div><h3>At Stop</h3><pre id=before></pre></div>
@@ -861,16 +858,16 @@ dialog .codebox pre{max-height:calc(94dvh - 8rem)}
 <small>These paths affect the example code. The playground ignores these paths.</small>
 </details>
 <a href="./help.html#offline">Hosting and offline guide</a>
-<a id=bundle class=su-btn href="./murmur-offline-v0.1.0.zip"><span class="material-icons mi-inline" aria-hidden=true>file_download</span>Offline bundle (.zip)</a>
+<a id=bundle class=su-btn href="./murmur-offline-v0.2.0.zip"><span class="material-icons mi-inline" aria-hidden=true>file_download</span>Offline bundle (.zip)</a>
 <details><summary>Size and SHA-256</summary>
-<small id=bundleInfo>v0.1.0 · Private build. The CDN example targets the planned release.</small>
+<small id=bundleInfo>v0.2.0 · Private build. The CDN example targets the planned release.</small>
 </details></div>
 <div class=su-card>
 <div class=su-tabs id=sources><button class="su-tab is-active" data-type=mic>Microphone</button><button class=su-tab data-type=file>File</button><button class=su-tab data-type=media>MediaStream</button><button class=su-tab data-type=pcm>PCM</button></div>
 <pre id=snippet data-lang=HTML></pre><small id=copyState role=status></small>
 </div></div>
 </section>
-<footer>Murmur 0.1.0 <a href="https://github.com/syalia-srl/murmur/blob/v0.1.0/LICENSE">GPLv3 or later</a> <a href="https://github.com/syalia-srl/murmur/releases/download/v0.1.0/murmur-source-v0.1.0.zip">Corresponding source (.zip)</a> <a href="https://github.com/syalia-srl/murmur">GitHub</a></footer></main>
+<footer>Murmur 0.2.0 <a href="https://github.com/syalia-srl/murmur/blob/v0.2.0/LICENSE">GPLv3 or later</a> <a href="https://github.com/syalia-srl/murmur/releases/download/v0.2.0/murmur-source-v0.2.0.zip">Corresponding source (.zip)</a> <a href="https://github.com/syalia-srl/murmur">GitHub</a></footer></main>
 <script id="viewer">
 // Both standalone pages carry this viewer. Only text nodes receive source bytes.
 function highlight(pre, source) {
@@ -948,7 +945,7 @@ document.querySelectorAll("pre[data-lang]").forEach(codePanel);
 <script src="./murmur/murmur.js"></script>
 <script id="examples">
 const localScript = "./murmur/murmur.js";
-const cdnScript = "https://syalia.com/murmur/v0.1.0/murmur.js";
+const cdnScript = "https://syalia.com/murmur/v0.2.0/murmur.js";
 
 function invalid(field, message) {
   throw Object.assign(new Error(message), { field });
@@ -978,28 +975,14 @@ function configuration(fields) {
       invalid(key, "This value falls outside the available settings.");
     return n;
   }
-  const options = {}, recognition = {}, vocabulary = {}, assets = {};
-  const mode = choice("mode", ["background", "instant", "polish", "periodic"]);
+  const mode = choice("mode", ["realtime", "batch"]);
+  const options = { mode }, vocabulary = {}, assets = {};
   const lang = choice("lang", ["auto", "en", "es"]);
   if (lang !== "auto") options.languages = [lang];
-  if (mode !== "background") recognition.strategy = mode;
-  if (mode === "background") {
-    const segment = number("segment", 3, 10, 1);
-    const budget = number("budget", 600, 1900, 100);
-    if (segment !== 6) recognition.segmentMs = segment * 1000;
-    if (budget !== 1800) recognition.maxFinishMs = budget;
+  if (mode === "realtime") {
+    const budget = number("budget", 0, 3000, 500);
+    if (budget !== 3000) options.finishBudgetMs = budget;
   }
-  if (mode === "periodic") {
-    const interval = number("every", 320, 8000, 320);
-    if (interval !== 2560) recognition.intervalMs = interval;
-  }
-  if (mode !== "instant") {
-    const beam = Number(choice("beam", ["1", "2", "4"]));
-    if (beam !== 1) recognition.beamSize = beam;
-  }
-  const batch = number("batch", 40, 320, 40);
-  if (batch !== 40) recognition.batchMs = batch;
-  if (Object.keys(recognition).length) options.recognition = recognition;
 
   const words = fields.terms.split(",").map(word => word.trim()).filter(Boolean);
   if (words.length) vocabulary.words = [...new Set(words)];
@@ -1134,11 +1117,10 @@ function wordErrorRate(reference, transcript) {
 <script>
 const $ = id => document.getElementById(id);
 const hints = {
-  background: "A second worker corrects earlier phrases while the live transcript grows.",
-  instant: "The streaming decoder finishes the last words without a second pass.",
-  polish: "Murmur reviews the whole recording after capture ends. Longer recordings take more time.",
-  periodic: "Murmur checks the current sentence at regular intervals."
+  realtime: "Murmur shows words as you speak and reviews the last phrase first when you stop.",
+  batch: "Murmur transcribes complete phrases after recording ends or as it reads a file."
 };
+let manualMode = false;
 let source = "mic", next, active, recording, edited = false, latest;
 let engine, pending, leaving = false;
 
@@ -1221,14 +1203,13 @@ $("retry").onclick = () => {
 function render() {
   $("delivery").textContent = "";
   const mode = $("mode").value;
-  $("hint").textContent = hints[mode];
-  $("seg").hidden = $("fin").hidden = mode !== "background";
-  $("per").hidden = mode !== "periodic";
-  $("search").hidden = mode === "instant";
-  for (const [label, field, unit] of [
-    ["segN", "segment", " s"], ["finN", "budget", " ms"],
-    ["perN", "every", " ms"], ["batchN", "batch", " ms"]
-  ]) $(label).textContent = $(field).value + unit;
+  $("hint").textContent = manualMode ? hints[mode] :
+    "The microphone uses Realtime. Files use Batch. A mode selection applies to every input.";
+  $("fin").hidden = mode !== "realtime";
+  $("budgetHelp").textContent = mode === "realtime"
+    ? "The budget limits optional corrections after Stop. Murmur finishes decoding all captured audio."
+    : "Batch processes all audio and estimates the remaining time as it works.";
+  $("finN").textContent = Number($("budget").value) / 1000 + " s";
   for (const button of $("sources").children) {
     const selected = button.dataset.type === source;
     button.classList.toggle("is-active", selected);
@@ -1243,6 +1224,12 @@ function render() {
   }
   try {
     next = configuration(fields);
+    if (!manualMode) {
+      // The SDK resolves the demo mode per take. The snippet pins the example input.
+      next.options = { ...next.options };
+      delete next.options.mode;
+      next.exported = { ...next.exported, mode: source === "file" ? "batch" : "realtime" };
+    }
     $("delivery").textContent = next.path;
     highlight($("snippet"), example(source, next));
     $("copyState").textContent = ["media", "pcm"].includes(source)
@@ -1267,14 +1254,20 @@ function render() {
 $("sources").onclick = event => {
   if (event.target.dataset.type) {
     source = event.target.dataset.type;
+    if (!manualMode) $("mode").value = source === "file" ? "batch" : "realtime";
     render();
   }
 };
 document.addEventListener("input", event => {
-  if (event.target.form === $("settings")) render();
+  if (event.target.form === $("settings")) {
+    if (event.target === $("mode") || event.target === $("budget")) manualMode = true;
+    render();
+  }
 });
 $("settings").onsubmit = event => event.preventDefault();
 $("reset").onclick = () => {
+  manualMode = false;
+  source = "mic";
   $("settings").reset();
   render();
 };
@@ -1353,14 +1346,19 @@ function update(take, snapshot) {
     highlight($("event"), JSON.stringify(snapshot, null, 2));
   else if (snapshot.final)
     $("event").textContent = JSON.stringify(snapshot, null, 2);
-  const metrics = [snapshot.strategy, snapshot.language,
+  const metrics = [snapshot.mode, snapshot.language,
     snapshot.processedSeconds.toFixed(2) + " s processed",
-    (100 * snapshot.coverage).toFixed(1) + "% corrected"];
+    snapshot.mode === "batch" ? (100 * snapshot.progress).toFixed(1) + "% processed"
+      : (100 * snapshot.coverage).toFixed(1) + "% corrected"];
+  if (snapshot.mode === "batch" && !snapshot.final && snapshot.progress > 0) {
+    const eta = snapshot.remainingMs == null ? "" : " · About " + Math.ceil(snapshot.remainingMs / 1000) + " s left";
+    $("status").textContent = "Batch · " + Math.floor(100 * snapshot.progress) + "%" + eta;
+  }
   if (take.first != null) metrics.push("First text " + Math.round(take.first) + " ms");
   if (take.last != null) metrics.push("Longest gap " + Math.round(take.gap) + " ms");
   if (take.stop != null && snapshot.final)
     metrics.push("Finish " + Math.round(now - take.stop) + " ms");
-  if (snapshot.liveMs != null && snapshot.processedSeconds > 0)
+  if (snapshot.mode === "realtime" && snapshot.liveMs != null && snapshot.processedSeconds > 0)
     metrics.push("Live compute ratio " + (snapshot.liveMs / (1000 * snapshot.processedSeconds)).toFixed(2));
   $("metrics").textContent = metrics.filter(Boolean).join(" · ");
 }
@@ -1501,6 +1499,11 @@ function complete(take, result) {
 
 async function begin(kind, file) {
   if (active || !next || !engine?.ready) return;
+  if (!manualMode) {
+    source = kind === "replay" ? "pcm" : kind;
+    $("mode").value = kind === "file" ? "batch" : "realtime";
+    render();
+  }
   const take = active = { gap: 0, mic: engine.mic, listeners: [] };
   $("player").pause();
   if (kind !== "replay") keep(file);
