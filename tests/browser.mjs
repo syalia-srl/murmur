@@ -64,7 +64,7 @@ async function check(name, host, assets) {
       await context.route('**/*', route => {
         const url = new URL(route.request().url())
         if (!offline && url.origin === 'https://syalia.com' && route.request().method() === 'GET' &&
-            url.pathname.startsWith('/murmur/v0.1.0/')) {
+            url.pathname.startsWith('/murmur/v0.2.0/')) {
           const file = url.pathname.slice('/murmur/'.length)
           observed.add(file)
           return route.fulfill({ path:join('dist', file), headers:{'Access-Control-Allow-Origin':'*'} })
@@ -175,25 +175,25 @@ async function check(name, host, assets) {
       await demo.locator('#sources [data-type=' + type + ']').click()
       const html = await demo.locator('#snippet').textContent()
       assert(html.includes(delivery === 'local' ? './murmur/murmur.js'
-        : 'https://syalia.com/murmur/v0.1.0/murmur.js'))
+        : 'https://syalia.com/murmur/v0.2.0/murmur.js'))
       writeFileSync(join(tmp,destination+'.html'), html)
     }
-    await example('file','polish','cdn','cross')
-    await example('media','background','cdn','cross-stream')
+    await example('file','batch','cdn','cross')
+    await example('media','realtime','cdn','cross-stream')
     await demo.fill('#workers','./murmur/workers/')
-    await example('media','instant','local','restricted')
+    await example('media','realtime','local','restricted')
     await demo.fill('#workers','')
     for (const type of ['pcm','file','media','mic']) {
-      await example(type,type === 'pcm' ? 'periodic' : 'instant','local',type)
+      await example(type,type === 'pcm' ? 'batch' : 'realtime','local',type)
     }
-    await demo.selectOption('#mode','polish')
+    await demo.selectOption('#mode','batch')
     await demo.waitForSelector('#file:enabled')
     await demo.setInputFiles('#file',join(tmp,'en.wav'))
     await demo.waitForFunction(() => document.querySelector('#editor').value.length > 0)
     await demo.fill('#editor','A manual edit.')
     await demo.waitForFunction(() => /"final": true/.test(document.querySelector('#event').textContent))
     const result = JSON.parse(await demo.locator('#event').textContent())
-    assert(result.complete && result.words.length && result.coverage > 0)
+    assert(result.complete && result.words.length && result.mode === 'batch' && result.progress === 1)
     assert.equal(await demo.inputValue('#editor'), 'A manual edit.')
     assert(await demo.evaluate(() => document.activeElement === document.querySelector('#editor')))
     await demo.evaluate(() => Object.defineProperty(navigator,'mediaDevices',{value:{
@@ -234,8 +234,8 @@ async function check(name, host, assets) {
       const sample = await read([pcm],buffer.sampleRate)
       if (!sample.complete || !sample.words.length) throw Error('The PCM example lost speech.')
       mic.destroy()
-      for (const strategy of ['instant','background','polish','periodic']) {
-        const r = Murmur.create({languages:['en'],recognition:{strategy}})
+      for (const mode of ['realtime','batch']) {
+        const r = Murmur.create({languages:['en'],mode})
         await r.prepare()
         let prefix = '', last, count = 0, invalid = false, refined = false
         r.on('update', s => {
@@ -248,13 +248,12 @@ async function check(name, host, assets) {
         const input = r.stream({sampleRate:buffer.sampleRate})
         await input.push(pcm)
         const s = await input.finish()
-        if (invalid || last !== s || count !== 1 || !s.complete || s.strategy !== strategy ||
+        if (invalid || last !== s || count !== 1 || !s.complete || s.mode !== mode ||
             !s.words.length || s.words.some(w => !(w.start >= 0 && w.end >= w.start && w.end <= s.processedSeconds)))
-          throw Error('The browser failed the ' + strategy + ' contract.')
-        if (s.coverage > 1 || (strategy === 'instant' && s.coverage !== 0) ||
-            (strategy === 'periodic' && (!refined || !s.coverage)))
+          throw Error('The browser failed the ' + mode + ' contract.')
+        if (s.coverage > 1 || (mode === 'batch' && (refined || s.draft || s.progress !== 1 || s.coverage)))
           throw Error('The review interval or provisional state is incorrect.')
-        results.push([s.strategy,s.words.length,s.coverage])
+        results.push([s.mode,s.words.length,s.coverage])
         r.destroy()
       }
       await ac.close()
@@ -306,7 +305,7 @@ async function check(name, host, assets) {
 }
 
 try {
-  run('python3',['-m','zipfile','-e','dist/murmur-offline-v0.1.0.zip',tmp])
+  run('python3',['-m','zipfile','-e','dist/murmur-offline-v0.2.0.zip',tmp])
   run('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost',
     '-keyout',join(work,'key'),'-out',join(work,'cert')])
   run('ffmpeg',['-loglevel','error','-f','lavfi','-i',`flite=text='${en}':voice=slt`,'-ar','16000',join(tmp,'en.wav')])

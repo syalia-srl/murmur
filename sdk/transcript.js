@@ -69,12 +69,10 @@ class Transcript {
     this.cut = 0
     this.covered = 0
     this.reviewEnd = 0
-    this.openCount = 0
   }
 
   live(result) {
     this.committed.push(...result.committed)
-    this.openCount = result.open.length
     this.suffix = result.open.concat(result.tail)
     for (const { start, end } of result.reviewed || []) this.review(start, end)
   }
@@ -99,7 +97,17 @@ class Transcript {
     return this.cut ? joinAt(this.head, raw, this.cut) : raw
   }
 
-  snapshot(strategy, complete) {
+  // The next window can still change words near the overlap.
+  batch(from, words, safeEnd, complete) {
+    const source = from ? joinAt(this.head, words, from) : words
+    let stable = source.length
+    while (stable && mid(source[stable - 1]) >= safeEnd) stable--
+    const result = render(source, stable, stable, this.rules, complete)
+    return { ...result, words: result.words.filter(w => w.state === 'confirmed'),
+      text: result.confirmed, draft: '', refined: '' }
+  }
+
+  snapshot(complete) {
     const source = this.merged()
     let stable = 0, reviewed = 0
     if (complete) stable = source.length
@@ -108,8 +116,7 @@ class Transcript {
       while (stable < this.head.length && mid(this.head[stable]) < this.cut - 1.6) stable++
       while (reviewed < source.length && source[reviewed] === this.head[reviewed]) reviewed++
       stable = Math.min(stable, reviewed)
-    } else if (strategy === 'instant' || strategy === 'periodic') stable = this.committed.length
-    if (strategy === 'periodic') reviewed = stable + this.openCount
+    }
     return render(source, stable, reviewed, this.rules, complete)
   }
 }

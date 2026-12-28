@@ -9,7 +9,7 @@ import { stage } from "../stage.mjs";
 const root = "https://syalia.com/murmur/";
 const output = "dist/playground";
 await mkdir(output, { recursive: true });
-await stage("dist/murmur-offline-v0.1.0.zip", output + "/index.html", "release");
+await stage("dist/murmur-offline-v0.2.0.zip", output + "/index.html", "release");
 const wav = resolve(output, "example.wav");
 execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "lavfi", "-i",
   "flite=text='The meeting starts at nine in the morning.':voice=slt", "-ar", "16000", wav]);
@@ -30,7 +30,7 @@ try {
     if (req.method() === "GET" && req.url().startsWith(root)) {
       if (!path) return route.fulfill({ path: output + "/index.html" });
       if (path === "help.html") return route.fulfill({ path });
-      if (/^v0\.1\.0\/[\w./-]+$/.test(path)) return route.fulfill({ path: "dist/" + path });
+      if (/^v0\.2\.0\/[\w./-]+$/.test(path)) return route.fulfill({ path: "dist/" + path });
     }
     errors.push(req.method() + " " + req.url());
     return route.abort();
@@ -89,6 +89,8 @@ try {
   assert.equal(await page.textContent("#fileName"), "example.wav");
   assert(await page.isVisible("#player"));
   assert.match(await page.inputValue("#editor"), /starts.*morning/i);
+  assert.equal(await page.inputValue("#mode"), "batch");
+  assert.match(await page.textContent("#metrics"), /batch.*100.0% processed/);
   await shot("file");
   await page.click("#replay");
   await page.waitForSelector("#replay:enabled");
@@ -100,18 +102,20 @@ try {
   await page.click("#clear");
   assert.equal(await page.textContent("#fileName"), "");
   await page.click("#advanced summary");
-  await page.focus("#segment");
-  await page.keyboard.press("ArrowRight");
-  assert.equal(await page.textContent("#segN"), "7 s");
+  await page.focus("#budget");
+  await page.keyboard.press("ArrowLeft");
+  assert.equal(await page.textContent("#finN"), "2.5 s");
   assert(await page.isDisabled("#run"));
   await page.locator("#advanced").scrollIntoViewIfNeeded();
   assert(await page.evaluate(() => {
-    const style = getComputedStyle(document.getElementById("segment"));
+    const style = getComputedStyle(document.getElementById("budget"));
     return style.appearance === "none" && style.outlineStyle === "solid";
   }));
   await shot("advanced");
+  assert.equal(await page.getAttribute("#sources [data-type=pcm]", "aria-pressed"), "true");
   await page.click("#reset");
-  assert.equal(await page.inputValue("#segment"), "6");
+  assert.equal(await page.getAttribute("#sources [data-type=mic]", "aria-pressed"), "true");
+  assert.equal(await page.inputValue("#budget"), "3000");
   await page.selectOption("#lang", "es");
   await page.waitForSelector("#run:enabled");
   assert.deepEqual(JSON.parse(await page.textContent("#liveOptions")), { languages: ["es"] });
@@ -145,7 +149,7 @@ try {
   const options = JSON.parse(await page.textContent("#liveOptions"));
   assert.deepEqual(options.vocabulary.words, [hostile]);
   assert(!options.assets);
-  assert(await page.evaluate(() => document.getElementById("sdkUrl").href.endsWith("/v0.1.0/murmur.js")));
+  assert(await page.evaluate(() => document.getElementById("sdkUrl").href.endsWith("/v0.2.0/murmur.js")));
   await page.click("#copy");
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), source);
   await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: undefined }));

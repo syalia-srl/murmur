@@ -16,11 +16,10 @@ runInNewContext(viewer, context);
 runInNewContext(generator, context);
 const { configuration, example, copyExample, wordErrorRate } = context;
 const defaults = {
-  lang: "auto", mode: "background", segment: "6", budget: "1800", every: "2560",
-  beam: "1", batch: "40", terms: "", replace: "", host: "local",
+  lang: "auto", mode: "realtime", budget: "3000", terms: "", replace: "", host: "local",
   scriptPath: "", models: "", wasm: "", workers: ""
 };
-const cdn = "https://syalia.com/murmur/v0.1.0/murmur.js";
+const cdn = "https://syalia.com/murmur/v0.2.0/murmur.js";
 const local = "./murmur/murmur.js";
 const literal = '</script><script>alert("á")</script>';
 
@@ -81,25 +80,21 @@ async function execute(html, source, options, path) {
 }
 
 for (const source of ["mic", "file", "media", "pcm"]) {
-  for (const mode of ["instant", "background", "periodic", "polish"]) {
+  for (const mode of ["realtime", "batch"]) {
     for (const host of ["local", "cdn"]) {
       test(`${source} · ${mode} · ${host}`, async () => {
         const fields = { ...defaults, mode, host };
-        const base = mode === "background" ? undefined : { recognition: { strategy: mode } };
+        const base = { mode };
         await execute(example(source, configuration(fields)), source, base, host === "local" ? local : cdn);
 
         const custom = {
-          ...fields, lang: "es", segment: "3", every: "320", budget: "600", beam: "4", batch: "320",
+          ...fields, lang: "es", budget: "500",
           terms: `GitHub, GitHub, ${literal}`, replace: `Git Hub = ${literal}`,
           scriptPath: "../voice.js?a=1&b=2", models: "/models/", wasm: "./wasm/",
           workers: "https://assets.example.org/v1/workers/"
         };
-        const recognition = { ...base?.recognition, batchMs: 320 };
-        if (mode === "background") Object.assign(recognition, { segmentMs: 3000, maxFinishMs: 600 });
-        if (mode === "periodic") recognition.intervalMs = 320;
-        if (mode !== "instant") recognition.beamSize = 4;
         const expected = {
-          languages: ["es"], recognition,
+          mode, languages: ["es"], ...(mode === "realtime" ? { finishBudgetMs: 500 } : {}),
           vocabulary: { words: ["GitHub", literal], replacements: { "Git Hub": literal } }
         };
         const config = configuration(custom);
@@ -115,9 +110,9 @@ for (const source of ["mic", "file", "media", "pcm"]) {
 
 test("Invalid controls identify their field before export", () => {
   for (const [field, value] of Object.entries({
-    lang: "fr", mode: "invalid", batch: "41", beam: "3", segment: "12", budget: "1901", host: "remote"
+    lang: "fr", mode: "invalid", budget: "3001", host: "remote"
   })) assert.throws(() => configuration({ ...defaults, [field]: value }), { field });
-  assert.throws(() => configuration({ ...defaults, mode: "periodic", every: "321" }), { field: "every" });
+  assert.throws(() => configuration({ ...defaults, budget: "751" }), { field: "budget" });
   for (const replace of ["missing", "a=b=c", "a=", "__proto__=x", "Git Hub=x\ngit  hub=y"]) {
     assert.throws(() => configuration({ ...defaults, replace }), { field: "replace" });
   }
@@ -177,7 +172,7 @@ test("The private page and standalone guide need no external runtime or fonts", 
   checkPage(guide, []);
   assert.throws(() => checkPage(page.replace(local, cdn), [local]), assert.AssertionError);
   assert.throws(() => checkPage(guide.replace("data:font/", "https://example.org/"), []), assert.AssertionError);
-  assert.match(page, /href="\.\/murmur-offline-v0\.1\.0\.zip"/);
+  assert.match(page, /href="\.\/murmur-offline-v0\.2\.0\.zip"/);
   for (const m of page.matchAll(/href="\.\/help\.html#(\w+)"/g)) assert.ok(guide.includes(`id=${m[1]}>`));
   assert.doesNotMatch(guide, /getUserMedia\(/);
 });
@@ -185,22 +180,22 @@ test("The private page and standalone guide need no external runtime or fonts", 
 test("Staging binds the CDN, ZIP and digest to one archive", async t => {
   const dir = await mkdtemp(join(tmpdir(), "murmur-site-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  const zip = join(dir, "murmur-offline-v0.1.0.zip"), out = join(dir, "index.html");
+  const zip = join(dir, "murmur-offline-v0.2.0.zip"), out = join(dir, "index.html");
   await writeFile(zip, "");
   await assert.rejects(stage(zip, out, "private"), /empty/);
   await writeFile(zip, "abc");
   await stage(zip, out, "release");
   const release = await readFile(out, "utf8");
   assert.ok(release.includes(`<script src="${cdn}">`));
-  assert.ok(release.includes('href="https://github.com/syalia-srl/murmur/releases/download/v0.1.0/murmur-offline-v0.1.0.zip"'));
-  assert.ok(release.includes("v0.1.0 · 3 bytes · SHA-256 ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
-  const other = join(dir, "murmur-offline-v0.1.1.zip");
+  assert.ok(release.includes('href="https://github.com/syalia-srl/murmur/releases/download/v0.2.0/murmur-offline-v0.2.0.zip"'));
+  assert.ok(release.includes("v0.2.0 · 3 bytes · SHA-256 ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+  const other = join(dir, "murmur-offline-v0.2.1.zip");
   await writeFile(other, "abc");
   await stage(other, out, "private");
   const html = await readFile(out, "utf8");
-  assert.ok(html.includes('href="./murmur-offline-v0.1.1.zip"'));
+  assert.ok(html.includes('href="./murmur-offline-v0.2.1.zip"'));
   assert.ok(html.includes(`<script src="${local}">`));
-  assert.ok(html.includes(cdn.replace("0.1.0", "0.1.1")));
+  assert.ok(html.includes(cdn.replace("0.2.0", "0.2.1")));
 });
 
 // These narrow doubles exercise session transitions without loading media or a browser.
@@ -241,7 +236,7 @@ function playground(prepare = async () => {}) {
         emit(text, final = false) {
           const snapshot = {
             text, final, complete: final, confirmed: final ? text : "", refined: "", draft: final ? "" : text,
-            processedSeconds: 2, coverage: 0.5, strategy: "instant", language: "en", liveMs: 200
+            processedSeconds: 2, coverage: 0.5, mode: "realtime", language: "en", liveMs: 200
           };
           this.events.update?.(snapshot);
           return snapshot;
@@ -253,7 +248,7 @@ function playground(prepare = async () => {}) {
   };
   host.window.Murmur = host.Murmur;
   host.document.addEventListener = (name, handler) => {
-    if (name === "input") elements.settings.oninput = () => handler({ target: { form: elements.settings } });
+    if (name === "input") elements.settings.oninput = (target = {}) => handler({ target: Object.assign(target, { form: elements.settings }) });
   };
   host.highlight = (pre, source) => { pre.textContent = source; };
   runInNewContext(generator, host);
@@ -274,14 +269,14 @@ test("The active session keeps its options and a manual edit survives Stop and l
   assert.equal(ui.editor.value, "first");
   ui.editor.value = "manual\nedit";
   ui.editor.oninput();
-  ui.mode.value = "polish";
-  ui.settings.oninput();
+  ui.mode.value = "batch";
+  ui.settings.oninput(ui.mode);
   assert.deepEqual(structuredClone(first.options), {});
   first.emit("revised");
   await ui.run.onclick();
   assert.equal(ui.before.textContent, "revised");
   assert.equal(ui.after.textContent, "corrected");
-  assert.match(ui.metrics.textContent, /instant.*50.0%.*Finish.*0.10/);
+  assert.match(ui.metrics.textContent, /realtime.*50.0%.*Finish.*0.10/);
   assert.equal(ui.score.textContent, "");
   assert.equal(first.destroyed, true);
   assert.equal(tracks[0].stopped, true);
@@ -289,7 +284,7 @@ test("The active session keeps its options and a manual edit survives Stop and l
   await new Promise(resolve => setTimeout(resolve, 320));
   await ui.run.onclick();
   const second = sessions[1];
-  assert.equal(second.options.recognition.strategy, "polish");
+  assert.equal(second.options.mode, "batch");
   second.emit("next");
   first.emit("late");
   assert.equal(ui.editor.value, "manual\nedit");
@@ -320,6 +315,9 @@ test("File input and timed replay release the retained blob on reset", async () 
   ui.file.onchange({ target: { files: [file] } });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(sessions[0].file, file);
+  assert.equal(ui.mode.value, "batch");
+  assert.match(ui.snippet.textContent, /"mode": "batch"/);
+  assert.ok(ui.fin.hidden);
   assert.equal(ui.fileName.textContent, file.name);
   assert.equal(ui.replay.disabled, false);
   const url = ui.player.src;

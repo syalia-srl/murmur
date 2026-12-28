@@ -14,7 +14,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}
 <label>Consented speech <input type=file accept="audio/*" id=file></label>
 <label>Reference <textarea id=reference></textarea></label>
 <label>Terms separated by commas <input id=terms></label>
-<label>Strategy <select id=mode><option>instant</option><option>background</option><option>polish</option><option>periodic</option></select></label>
+<label>Mode <select id=mode><option>realtime</option><option>batch</option></select></label>
 <button id=run>Timed replay</button>
 <p role=status id=status></p>
 <p id=live></p>
@@ -30,7 +30,7 @@ el('run').onclick = async () => {
   el('run').disabled = true
   const requested = el('mode').value
   const reference = el('reference').value, terms = el('terms').value.split(',')
-  const mic = Murmur.create({ recognition: { strategy: requested } })
+  const mic = Murmur.create({ mode: requested })
   let context, output, source
   try {
     el('status').textContent = 'Murmur is preparing the model.'
@@ -70,8 +70,8 @@ el('run').onclick = async () => {
     const before = previous
     const result = await mic.stop()
     const finishMs = now() - stop
-    const {strategy, coverage, complete, processedSeconds, liveMs} = result
-    const report = {requested, strategy, seconds:buffer.duration, prepareMs,
+    const {mode, coverage, complete, processedSeconds, liveMs} = result
+    const report = {requested, mode, seconds:buffer.duration, prepareMs,
       firstMs:first ? first-start : null, onsetSeconds:onset >= 0 ? onset : null,
       fromOnsetMs:first && onset >= 0 ? first-start-onset*1000 : null,
       gapMs:Math.max(gap,stop-last), finishMs, complete, processedSeconds, liveMs, coverage,

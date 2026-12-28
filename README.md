@@ -6,7 +6,9 @@ The [playground](https://syalia.com/murmur/) accepts microphone input and files.
 
 ## Local installation
 
-The [release](https://github.com/syalia-srl/murmur/releases/tag/v0.1.0) includes an offline ZIP, a source ZIP with the model files and SHA-256 checksums. The [quick start](docs/chapters/01-quick-start.md) uses the offline package. The [build instructions](engine/README.md) and [developer guide](docs/chapters/03-development.md) describe the toolchain and tests.
+The development SDK offers Realtime and Batch. The call `Murmur.create()` selects Realtime for live inputs and Batch for files. An explicit mode overrides the input default. The [user guide](docs/chapters/02-usage.md) explains the optional Realtime finish budget.
+
+The earlier [release](https://github.com/syalia-srl/murmur/releases/tag/v0.1.0) includes an offline ZIP, a source ZIP with the model files and SHA-256 checksums. The [quick start](docs/chapters/01-quick-start.md) uses the offline package. The [build instructions](engine/README.md) and [developer guide](docs/chapters/03-development.md) describe the toolchain and tests.
 
 ## License and validation
 

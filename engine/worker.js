@@ -45,16 +45,17 @@ async function init(data) {
   return { type: 'ready', heap: wasm.memory.buffer.byteLength }
 }
 
-function start({ sessionId, languages: codes, recognition, words }) {
+function start({ sessionId, languages: codes, recognition, words, mode: inputMode }) {
   reset()
   languages = encoder.encode(codes.join(',') + '\0')
   withBytes(encoder.encode(words.join(' ') + '\0'), p => wasm.murmur_hints(model, p))
-  const periodic = recognition.strategy === 'periodic'
+  active = sessionId
+  if (inputMode === 'batch') return { type: 'started' }
+  const periodic = recognition?.strategy === 'periodic'
   const mode = periodic ? recognition.intervalMs + 2 : 2
   session = withBytes(languages, p => wasm.tinyasr_session_new(
     model, p, 0, wasm.tinyasr_clock(), periodic ? recognition.beamSize : 1, mode))
   if (!session) throw Error('TinyASR could not start a session.')
-  active = sessionId
   return { type: 'started' }
 }
 
@@ -64,14 +65,18 @@ function timed(words, offset, limit) {
   }))
 }
 
-function correct({ pcm, start, end, beamSize }) {
+function correct({ pcm, start, end, beamSize, pieces, sessionId, revision }) {
   return withBytes(pcm, p => withBytes(languages, q => {
     const file = wasm.tinyasr_file_new(model, p, pcm.length, q, beamSize)
     if (!file) throw Error('TinyASR could not open the correction window.')
     try {
       const words = []
       for (let r; (r = wasm.tinyasr_file_next(file));) {
-        words.push(...timed(JSON.parse(stringAt(r)), start / 16000, end / 16000))
+        const part = timed(JSON.parse(stringAt(r)), start / 16000, end / 16000)
+        words.push(...part)
+        if (pieces && part.length) self.postMessage({
+          type: 'piece', sessionId, revision, start, end, words: part, language: stringAt(wasm.tinyasr_file_lang(file))
+        })
       }
       return { type: 'corrected', words,
         language: words.length ? stringAt(wasm.tinyasr_file_lang(file)) : null }

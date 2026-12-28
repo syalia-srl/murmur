@@ -123,7 +123,7 @@ async function decode(session, file) {
   }
 }
 
-// Polish keeps its recording in a temporary database and reads one window at a time.
+// Batch keeps its recording in a temporary database and reads one window at a time.
 class Recording {
   constructor(cancel) {
     this.cancel = cancel

@@ -1,5 +1,9 @@
 # Murmur release notes
 
+## Unreleased
+
+Murmur replaces the four recognition strategies with Realtime and Batch. The SDK replaces the recognition object with mode and an optional Realtime finishBudgetMs. Snapshots report mode. Batch reports progress and remainingMs.
+
 ## 0.1.0
 
 Murmur recognizes English and Spanish locally in the browser. A host loads

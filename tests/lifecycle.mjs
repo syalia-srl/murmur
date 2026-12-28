@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 export async function lifecycle(page, host) {
   await page.goto(host + '/host.html')
   const restart = await page.evaluate(async () => {
-    const m = Murmur.create({recognition:{strategy:'instant'}})
+    const m = Murmur.create({mode:'realtime',finishBudgetMs:0})
     const stream = () => m.stream({sampleRate:16000})
     const ids = []
     let replacement
@@ -21,7 +21,7 @@ export async function lifecycle(page, host) {
   })
   assert.deepEqual(restart, {result:'CANCELLED', complete:true, current:true})
   const stored = await page.evaluate(async () => {
-    const recorder = Murmur.create({recognition:{strategy:'polish'}})
+    const recorder = Murmur.create({mode:'batch'})
     const input = recorder.stream({sampleRate:16000})
     await input.push(new Float32Array(3200).fill(0.125))
     const {name} = (await indexedDB.databases()).find(db => db.name.startsWith('murmur-'))
@@ -44,7 +44,7 @@ export async function lifecycle(page, host) {
     (await indexedDB.databases()).some(db => db.name === name), stored.name)
   const loss = await page.evaluate(async () => {
     const ctx = new AudioContext()
-    const mic = Murmur.create({recognition:{strategy:'instant'}})
+    const mic = Murmur.create({mode:'realtime',finishBudgetMs:0})
     await mic.prepare()
     const errors = []
     mic.on('error', e => errors.push(e.code))
@@ -89,7 +89,7 @@ export async function earlyStop(page, host, first) {
     Object.defineProperty(navigator, 'mediaDevices', { value: {
       getUserMedia: () => { asking.resolve(); return permission.promise }
     } })
-    const recorder = Murmur.create({ recognition:{strategy:'instant'} })
+    const recorder = Murmur.create({ mode:'realtime',finishBudgetMs:0 })
     const states = []
     recorder.on('state', e => states.push(e.state))
     const start = recorder.start().then(() => 'listening', e => e.code)
@@ -111,7 +111,7 @@ export async function earlyStop(page, host, first) {
 export async function recovery(page, host) {
   await page.goto(host + '/host.html')
   const outcome = await page.evaluate(async () => {
-    const recorder = Murmur.create({ recognition:{strategy:'polish'} })
+    const recorder = Murmur.create({ mode:'batch' })
     const errors = [], finals = []
     recorder.on('error', e => errors.push(e.code))
     recorder.on('update', s => { if (s.final) finals.push(s.complete) })
@@ -161,7 +161,7 @@ export async function recovery(page, host) {
 
 export async function replay(page, assets, wav) {
   await page.goto(assets + '/index.html')
-  await page.selectOption('#mode','instant')
+  await page.selectOption('#mode','realtime')
   await page.waitForSelector('#file:enabled')
   await page.setInputFiles('#file',wav)
   await page.waitForFunction(() => !document.querySelector('#file').disabled)
@@ -180,7 +180,19 @@ export async function startup(page, host) {
   await page.goto(host + '/host.html')
   const results = await page.evaluate(async () => {
     const results = []
-    const make = () => Murmur.create({ recognition:{strategy:'instant'} })
+    const NativeWorker = window.Worker
+    const active = new Set()
+    window.Worker = class extends NativeWorker {
+      constructor(...args) {
+        super(...args)
+        active.add(this)
+      }
+      terminate() {
+        super.terminate()
+        active.delete(this)
+      }
+    }
+    const make = () => Murmur.create({ mode:'realtime',finishBudgetMs:0 })
     const code = promise => promise.then(() => 'resolved', error => error.code)
     for (const action of ['cancel','destroy']) {
       const recorder = make()
@@ -230,6 +242,8 @@ export async function startup(page, host) {
       recorder.destroy()
       results.push({loss,outcome,retry,states,errors,retained})
     }
+    window.Worker = NativeWorker
+    if (active.size) throw Error('A recognizer left a worker running after destruction.')
     await ctx.close()
     return results
   })
@@ -239,6 +253,8 @@ export async function startup(page, host) {
     ...['silent','event'].map(loss => ({loss,outcome:'NO_INPUT',retry:'resolved',
       states:['preparing','idle'],errors:['NO_INPUT'],retained:loss === 'silent' ? 'ended':'live'}))
   ])
+  // The debugger can report a worker for a short time after terminate() returns.
+  await Promise.all(page.workers().map(worker => worker.waitForEvent('close', { timeout: 3000 })))
   assert.equal(page.workers().length, 0)
 }
 
@@ -256,7 +272,7 @@ export async function fileCancellation(page, host) {
         close() { return this.closed = super.close() }
         decodeAudioData(...args) { counts.decodes++; return super.decodeAudioData(...args) }
       }
-      const recorder = Murmur.create({ recognition:{strategy:'instant'} })
+      const recorder = Murmur.create({ mode:'realtime',finishBudgetMs:0 })
       const delayed = timing === 'pending read'
       let resume
       const gate = new Promise(resolve => { resume = resolve })
@@ -312,7 +328,7 @@ export async function captureReentry(page, host) {
     }
     for (const point of ['NO_INPUT','listening','finishing']) {
       for (const action of ['cancel','restart','destroy']) {
-        const recorder = Murmur.create({recognition:{strategy:'instant'}})
+        const recorder = Murmur.create({mode:'realtime',finishBudgetMs:0})
         const events = []
         const stream = ctx.createMediaStreamDestination().stream
         const fresh = ctx.createMediaStreamDestination().stream
@@ -366,7 +382,7 @@ export async function failureIsolation(page, host) {
   const results = await page.evaluate(async () => {
     const results = []
     for (const when of ['idle','error','destroy','after rejection']) {
-      const m = Murmur.create({recognition:{strategy:'instant'}})
+      const m = Murmur.create({mode:'realtime',finishBudgetMs:0})
       await m.prepare()
       const events = []
       let original, replacement

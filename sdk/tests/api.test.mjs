@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fixture } from './fixtures.mjs'
 
-const instant = { recognition: { strategy: 'instant' } }
+const immediate = { mode: 'realtime', finishBudgetMs: 0 }
 const word = (text, start = 0) => ({ text, start, end: start + 0.02 })
 const block = n => new Float32Array(n)
 const pcm = m => m.stream({ sampleRate: 16000 })
@@ -11,6 +11,9 @@ const tick = () => new Promise(resolve => setImmediate(resolve))
 test('The factory validates recognition, vocabulary, asset paths and languages.', () => {
   const { create } = fixture()
   for (const options of [{ languages: ['it'] }, { languages: [] }, { vocabulary: { words: [''] } },
+    { mode: 'other' }, { mode: 'batch', finishBudgetMs: 0 }, { finishBudgetMs: 1 },
+    ...[-1, 0.5, 3001, '500', null].map(finishBudgetMs => ({ mode: 'realtime', finishBudgetMs })),
+    { mode: 'realtime', recognition: { strategy: 'background' } },
     { assets: { models: '/bad' } }, { recognition: { strategy: 'other' } },
     { recognition: { beamSize: 3 } }, { recognition: { batchMs: 65 } }]) {
     assert.throws(() => create(options), { code: 'INVALID_OPTIONS' })
@@ -19,7 +22,7 @@ test('The factory validates recognition, vocabulary, asset paths and languages.'
 
 test('The loader pins compressed bytes and scripts, retries failures and verifies cache hits.', async () => {
   const f = fixture()
-  const m = f.create(instant)
+  const m = f.create(immediate)
   const errors = []
   m.on('error', e => errors.push(e.code))
   f.fetch = () => new Response('', { status: 404 })
@@ -28,26 +31,26 @@ test('The loader pins compressed bytes and scripts, retries failures and verifie
   await assert.rejects(m.prepare(), { code: 'INTEGRITY_FAILED' })
   f.fetch = null
   await Promise.all([m.prepare(), m.prepare()])
-  assert.equal(f.workers.length, 1)
+  assert.equal(f.workers.length, 2)
   assert.match(f.workers[0].url, /^blob:/)
   assert.equal(new TextDecoder().decode(f.requests[0].model), 'model')
   assert.equal(f.requests[0].wasm.length, 8)
   assert.deepEqual(errors, ['ASSET_LOAD_FAILED', 'INTEGRITY_FAILED'])
   f.fetch = () => assert.fail('The loader should reuse verified bytes.')
-  const cached = f.create(instant)
+  const cached = f.create(immediate)
   const progress = []
   cached.on('progress', e => progress.push(e))
   await cached.prepare()
   assert.ok(progress.length >= 5 && progress.every(e => e.cached && e.loaded === e.total))
   f.cache.set('https://host/voice/models/en-es-it-pt.tzf.gz', new Response('bad'))
-  await assert.rejects(f.create(instant).prepare(), { code: 'INTEGRITY_FAILED' })
+  await assert.rejects(f.create(immediate).prepare(), { code: 'INTEGRITY_FAILED' })
   assert.equal(f.cache.has('https://host/voice/models/en-es-it-pt.tzf.gz'), false)
 })
 
 test('Cross-origin workers and worklets use verified Blob URLs without persistent storage.', async () => {
   const f = fixture()
   f.env.caches.open = () => { throw Error() }
-  const m = f.create({ ...instant, assets: { workers: 'https://cdn/other/workers/', wasm: './wasm/' } })
+  const m = f.create({ ...immediate, assets: { workers: 'https://cdn/other/workers/', wasm: './wasm/' } })
   await m.start()
   await m.stop()
   assert.match(f.workers[0].url, /^blob:/)
@@ -59,7 +62,7 @@ test('Cross-origin workers and worklets use verified Blob URLs without persisten
 
 test('Two sessions share initialization and ignore stale messages and suffixes.', async () => {
   const f = fixture()
-  const m = f.create({ ...instant, languages: ['es'], vocabulary: {
+  const m = f.create({ ...immediate, languages: ['es'], vocabulary: {
     words: ['GitHub'], replacements: { Git: 'short', 'git hub': 'GitHub', GitHub: 'other' }
   } })
   const updates = []
@@ -77,7 +80,7 @@ test('Two sessions share initialization and ignore stale messages and suffixes.'
   const s = pcm(m)
   assert.throws(() => pcm(m), { code: 'BUSY' })
   await s.push(block(640))
-  assert.equal(updates.at(-1).confirmed, 'use')
+  assert.equal(updates.at(-1).draft, 'use short cat')
   await s.push(block(640))
   const result = await s.finish()
   assert.equal(result, updates.at(-1))
@@ -100,7 +103,7 @@ test('Two sessions share initialization and ignore stale messages and suffixes.'
   assert.equal(second.text, '')
   assert.notEqual(result.sessionId, second.sessionId)
   assert.equal(updates.at(-1), result)
-  assert.equal(f.workers.length, 1)
+  assert.equal(f.workers.length, 2)
   const start = f.requests.find(r => r.type === 'start')
   assert.deepEqual(start.words, ['GitHub'])
   assert.deepEqual(start.languages, ['es'])
@@ -109,21 +112,33 @@ test('Two sessions share initialization and ignore stale messages and suffixes.'
   await assert.rejects(m.prepare(), { code: 'DESTROYED' })
 })
 
-test('Periodic passes the interval and beam to the live decoder and mixes stereo files.', async () => {
+test('Files default to a direct Batch pass with stereo mixing and stable output.', async () => {
   const f = fixture()
-  const m = f.create({ recognition: { strategy: 'periodic', beamSize: 4 } })
+  const m = f.create()
   await assert.rejects(m.transcribe(new Blob()), { code: 'UNSUPPORTED_AUDIO' })
+  const updates = []
+  m.on('update', s => updates.push(s))
+  f.handle = (msg, reply) => {
+    if (msg.type !== 'correct') return
+    reply({ type: 'piece', words: [word('hello')] })
+    reply({ words: [word('hello')] })
+    return true
+  }
   const result = await m.transcribe(new Blob(['encoded']))
-  assert.equal(result.strategy, 'periodic')
-  assert.equal(f.requests.find(r => r.type === 'start').recognition.intervalMs, 2560)
-  assert.equal(f.requests.find(r => r.type === 'start').recognition.beamSize, 4)
-  assert.ok(f.requests.find(r => r.type === 'push').pcm.every(x => x === 0.5))
+  assert.equal(result.mode, 'batch')
+  assert.equal(result.progress, 1)
+  assert.equal(result.remainingMs, 0)
+  assert.equal(result.confirmed, 'hello')
+  assert.ok(updates.every(s => !s.draft && !s.refined))
+  assert.ok(updates.some(s => s.progress === 0.5))
+  assert.ok(!f.requests.some(r => ['push', 'finish'].includes(r.type)))
+  assert.ok(f.requests.find(r => r.type === 'correct').pcm.every(x => x === 0.5))
   assert.ok(f.ctxClosed)
 })
 
 test('A borrowed track survives cancellation and premature termination.', async () => {
   const f = fixture()
-  const m = f.create(instant)
+  const m = f.create(immediate)
   const errors = []
   m.on('error', e => errors.push(e.code))
   await m.start(f.stream)
@@ -142,7 +157,7 @@ test('A borrowed track survives cancellation and premature termination.', async 
 
 test('Cancellation rejects a blocked push and a late worker cannot edit a later take.', async () => {
   const f = fixture()
-  const m = f.create(instant)
+  const m = f.create(immediate)
   const updates = []
   m.on('update', s => updates.push(s))
   let late
@@ -165,7 +180,7 @@ test('Cancellation rejects a blocked push and a late worker cannot edit a later 
   assert.equal(updates.filter(s => s.final).length, 1)
 })
 
-test('A stop deadline excludes unprocessed samples and a delayed timer cannot admit late replies.', async () => {
+test('The correction deadline never discards unprocessed samples.', async () => {
   const f = fixture()
   const m = f.create()
   const updates = []
@@ -182,12 +197,13 @@ test('A stop deadline excludes unprocessed samples and a delayed timer cannot ad
   f.port.onmessage({ data: block(3840) })
   const done = m.stop()
   await tick()
-  f.now = 1801
+  f.advance(3100)
   late({ committed: [word('late')] })
   const result = await done
-  assert.equal(result.complete, false)
-  assert.equal(result.processedSeconds, 0.04)
-  assert.equal(result.text, '')
+  assert.equal(result.complete, true)
+  assert.equal(result.processedSeconds, 0.08)
+  assert.equal(result.text, 'late')
+  assert.ok(!f.requests.some(r => r.type === 'correct'))
   assert.ok(f.track.stopped)
   assert.equal(updates.filter(s => s.final).length, 1)
   assert.equal(f.timers.size, 0)
@@ -195,7 +211,7 @@ test('A stop deadline excludes unprocessed samples and a delayed timer cannot ad
 
 test('The deadline keeps a fully decoded draft if the helper stalls.', async () => {
   const f = fixture()
-  const m = f.create()
+  const m = f.create({ mode: 'realtime' })
   await m.prepare()
   const input = pcm(m)
   let late
@@ -208,7 +224,7 @@ test('The deadline keeps a fully decoded draft if the helper stalls.', async () 
   await input.push(block(16000))
   const done = input.finish()
   await tick()
-  f.advance(1800)
+  f.advance(3000)
   const final = await done
   assert.equal(final.text, 'draft')
   assert.equal(final.complete, true)
@@ -218,9 +234,10 @@ test('The deadline keeps a fully decoded draft if the helper stalls.', async () 
   assert.ok(f.workers.every(w => w.closed))
 })
 
-test('Background counts overlapping windows once and preserves the confirmed prefix.', async () => {
+test('Realtime counts overlapping windows once and preserves the confirmed prefix.', async () => {
   const f = fixture()
-  const m = f.create({ recognition: { segmentMs: 3000 } })
+  const m = f.create({ mode: 'realtime' })
+  await m.prepare()
   const updates = []
   m.on('update', s => updates.push(s))
   const input = pcm(m)
@@ -240,7 +257,7 @@ test('Background counts overlapping windows once and preserves the confirmed pre
   assert.ok(updates.every((s, i) => !i || s.confirmed.startsWith(updates[i - 1].confirmed)))
 })
 
-test('Helper initialization and inference failures leave Instant running.', async () => {
+test('Helper initialization and inference failures keep Realtime running.', async () => {
   for (const type of ['init', 'correct']) {
     const f = fixture()
     f.handle = (msg, reply, worker) => {
@@ -252,14 +269,14 @@ test('Helper initialization and inference failures leave Instant running.', asyn
     const input = pcm(f.create())
     await input.push(block(16000))
     const result = await input.finish()
-    assert.equal(result.strategy, 'instant')
+    assert.equal(result.mode, 'realtime')
     assert.ok(result.complete && f.workers[1].closed)
   }
 })
 
-test('Polish reports storage failure and never silently falls back.', async () => {
+test('Batch reports storage failure and never silently falls back.', async () => {
   const f = fixture()
-  const m = f.create({ recognition: { strategy: 'polish' } })
+  const m = f.create({ mode: 'batch' })
   f.env.indexedDB = { open() { throw Error() } }
   await assert.rejects(pcm(m).push(block(512)), { code: 'STORAGE_FAILED' })
   assert.ok(f.workers[0].closed)
@@ -273,7 +290,7 @@ test('An unavailable microphone and an unavailable runtime report distinct error
   await assert.rejects(m.prepare(), { code: 'UNSUPPORTED_RUNTIME' })
 })
 
-test('Polish sends all audio after live finish and deletes its local recording.', async () => {
+test('Batch skips the live pass and deletes its local recording.', async () => {
   const f = fixture()
   const chunks = new Map()
   let removed = false
@@ -305,7 +322,7 @@ test('Polish sends all audio after live finish and deletes its local recording.'
       return true
     }
   }
-  const input = pcm(f.create({ recognition: { strategy: 'polish' } }))
+  const input = pcm(f.create({ mode: 'batch' }))
   const samples = Float32Array.from({ length: 24000 }, (_, i) => i / 24000)
   await input.push(samples)
   assert.ok(!f.requests.some(r => r.type === 'correct'))
@@ -314,22 +331,22 @@ test('Polish sends all audio after live finish and deletes its local recording.'
   const result = await input.finish()
   const correction = f.requests.find(r => r.type === 'correct')
   assert.deepEqual(correction.pcm, samples)
-  assert.ok(f.requests.find(r => r.type === 'finish').revision < correction.revision)
-  assert.equal(result.coverage, 1)
+  assert.ok(!f.requests.some(r => ['push', 'finish'].includes(r.type)))
+  assert.equal(result.progress, 1)
   assert.equal(result.text, 'review')
   assert.ok(removed)
 })
 
 test('A stalled helper cannot block live recognition or prevent the deadline.', async () => {
   const f = fixture()
-  const m = f.create()
+  const m = f.create({ mode: 'realtime' })
   await m.prepare()
   f.handle = (msg, reply, worker) => msg.type === 'start' && worker.index === 1
   await m.start()
   f.port.onmessage({ data: block(1920) })
   const pending = m.stop()
   await tick()
-  f.advance(1800)
+  f.advance(3000)
   const result = await pending
   assert.ok(result.complete)
   assert.equal(result.processedSeconds, 0.04)
@@ -337,7 +354,7 @@ test('A stalled helper cannot block live recognition or prevent the deadline.', 
 
 test('The live queue fails explicitly at its cap and releases owned tracks.', async () => {
   const f = fixture()
-  const m = f.create(instant)
+  const m = f.create(immediate)
   const failures = []
   m.on('error', e => failures.push(e.code))
   await m.start()
@@ -348,7 +365,7 @@ test('The live queue fails explicitly at its cap and releases owned tracks.', as
 
 test('A failed worklet fetch allows another capture after the path recovers.', async () => {
   const f = fixture()
-  const m = f.create(instant)
+  const m = f.create(immediate)
   await m.prepare()
   f.fetch = () => new Response('broken')
   await assert.rejects(m.start(), { code: 'INTEGRITY_FAILED' })
@@ -369,7 +386,7 @@ test('A canceled preparation rejects even if the storage backend is unresponsive
 
 test('Stop checks the selected track once before returning control to the host.', async () => {
   const f = fixture()
-  const m = f.create(instant)
+  const m = f.create(immediate)
   const errors = []
   m.on('error', e => errors.push(e.code))
   const stream = { getAudioTracks: () => [{ readyState: 'ended' }, f.track] }
@@ -391,30 +408,60 @@ test('Stop checks the selected track once before returning control to the host.'
   assert.deepEqual(errors, ['NO_INPUT'])
 })
 
-test('Periodic counts overlapping full passes once and exposes the reviewed suffix.', async () => {
+test('Realtime prioritizes the tail over queued middle segments after Stop.', async () => {
   const f = fixture()
-  const m = f.create({ recognition: { strategy: 'periodic' } })
-  let last
-  m.on('update', s => { last = s })
+  const mic = f.create({ mode: 'realtime' })
+  await mic.prepare()
+  let resume, finishTail
   f.handle = (msg, reply) => {
-    if (msg.type !== 'push') return
-    reply({ open: [word('reviewed')], tail: [word('draft')],
-      reviewed: [{ start: 0, end: 320 }, { start: 160, end: 480 }, { start: 160, end: 480 }] })
+    if (msg.type !== 'correct') return
+    if (!resume) resume = () => reply({ words: [word('first')] })
+    else finishTail = () => reply({ words: [word('last', 19)] })
     return true
   }
+  const input = pcm(mic)
+  await input.push(block(20 * 16000))
+  const pending = input.finish()
+  await tick()
+  assert.equal(typeof finishTail, 'function')
+  resume()
+  await tick()
+  finishTail()
+  const result = await pending
+  const jobs = f.requests.filter(m => m.type === 'correct')
+  assert.equal(jobs.length, 2)
+  assert.equal(jobs[1].end, 20 * 16000)
+  assert.equal(result.text, 'first last')
+  assert.ok(result.coverage > 0.5 && result.coverage < 0.61)
+  assert.equal(result.mode, 'realtime')
+})
+
+test('A late correction cannot enter the final text before a delayed timeout callback.', async () => {
+  const f = fixture()
+  let late
+  f.handle = (msg, reply) => {
+    if (msg.type !== 'correct') return
+    late = reply
+    return true
+  }
+  const m = f.create({ mode: 'realtime', finishBudgetMs: 500 })
+  await m.prepare()
   const input = pcm(m)
-  await input.push(block(640))
-  assert.equal(last.coverage, 0.75)
-  assert.equal(last.refined, 'reviewed')
-  assert.equal(last.draft, ' draft')
-  assert.equal(last.words[0].state, 'refined')
-  m.cancel()
+  await input.push(block(16000))
+  const pending = input.finish()
+  await tick()
+  f.now = 501
+  late({ words: [word('late')] })
+  const result = await pending
+  assert.ok(result.complete)
+  assert.equal(result.text, '')
+  assert.equal(result.coverage, 0)
 })
 
 for (const first of ['permission', 'wasm']) {
   test('Stop cancels pending capture when the first reply is ' + first, async () => {
     const f = fixture()
-    const m = f.create(instant)
+    const m = f.create(immediate)
     const states = []
     m.on('state', e => states.push(e.state))
     const permission = Promise.withResolvers()
@@ -465,7 +512,7 @@ test('Stop during worklet loading leaves a borrowed track alive and disconnected
     }
     return fetch(url)
   }
-  const m = f.create(instant)
+  const m = f.create(immediate)
   const start = m.start(f.stream).catch(e => e.code)
   await loading.promise
   const stop = m.stop()
@@ -477,13 +524,13 @@ test('Stop during worklet loading leaves a borrowed track alive and disconnected
 })
 
 test('Host PCM still rejects values outside the unit interval.', async () => {
-  const input = pcm(fixture().create(instant))
+  const input = pcm(fixture().create(immediate))
   await assert.rejects(input.push(Float32Array.of(1.259)), { code: 'UNSUPPORTED_AUDIO' })
 })
 
 test('Technical symbols distinguish whole words and sentence punctuation survives.', async () => {
   const f = fixture()
-  const m = f.create({ ...instant, vocabulary: { replacements: {
+  const m = f.create({ ...immediate, vocabulary: { replacements: {
     'C++': 'C plus plus', 'C#': 'C sharp', 'C++ guide': 'manual'
   } } })
   let last
@@ -501,7 +548,7 @@ test('Technical symbols distinguish whole words and sentence punctuation survive
     await input.push(block(640))
     assert.ok(last.confirmed.startsWith(prefix))
     prefix = last.confirmed
-    if (i === 1) assert.equal(prefix, 'C C sharp')
+    if (i === 1) assert.equal(last.draft, 'C C sharp C plus plus')
   }
   const result = await input.finish()
   assert.equal(result.text,'C C sharp C plus plus C. manual!')
@@ -515,7 +562,7 @@ for (const action of ['cancel', 'destroy']) {
   for (const operation of ['prepare', 'start']) {
     test(operation + ' registers pending work before a preparing listener calls ' + action, async () => {
       const f = fixture()
-      const m = f.create(instant)
+      const m = f.create(immediate)
       const states = []
       const off = m.on('state', ({ state }) => {
         states.push(state)
@@ -529,7 +576,7 @@ for (const action of ['cancel', 'destroy']) {
       off()
       if (action === 'cancel') {
         await m.prepare()
-        assert.equal(f.workers.length, 1)
+        assert.equal(f.workers.length, 2)
       } else await assert.rejects(m.prepare(), { code: 'DESTROYED' })
       m.destroy()
       assert.ok(f.workers.every(worker => worker.closed))
@@ -539,7 +586,7 @@ for (const action of ['cancel', 'destroy']) {
 
 test('A replacement prepare owns the idle transition after reentrant cancellation.', async () => {
   const f = fixture()
-  const m = f.create(instant)
+  const m = f.create(immediate)
   const states = []
   let retry
   m.on('state', ({ state }) => {
@@ -552,7 +599,7 @@ test('A replacement prepare owns the idle transition after reentrant cancellatio
   await assert.rejects(m.prepare(), { code: 'CANCELLED' })
   await retry
   assert.deepEqual(states, ['preparing', 'preparing', 'idle'])
-  assert.equal(f.workers.length, 1)
+  assert.equal(f.workers.length, 2)
   m.destroy()
 })
 
@@ -560,7 +607,7 @@ for (const loss of ['silent', 'event']) {
   for (const owned of [false, true]) {
     test('The ' + (owned ? 'owned' : 'borrowed') + ' track fails once on ' + loss + ' loss during addModule', async () => {
       const f = fixture()
-      const m = f.create(instant)
+      const m = f.create(immediate)
       const errors = [], states = []
       m.on('error', e => errors.push(e.code))
       m.on('state', e => states.push(e.state))
@@ -592,7 +639,7 @@ test('A silent stop between connection and listening rejects the start and detac
   f.env.AudioWorkletNode = class extends Original {
     connect() { queueMicrotask(() => { f.track.readyState = 'ended' }) }
   }
-  const m = f.create(instant)
+  const m = f.create(immediate)
   const errors = [], states = []
   m.on('error', e => errors.push(e.code))
   m.on('state', e => states.push(e.state))
@@ -614,7 +661,7 @@ for (const timing of ['cancel', 'destroy', 'pending read']) {
       close() { counts.closed++; return super.close() }
       decodeAudioData(bytes) { counts.decodes++; return super.decodeAudioData(bytes) }
     }
-    const m = f.create(instant)
+    const m = f.create(immediate)
     const delayed = timing === 'pending read'
     const read = Promise.withResolvers()
     const off = m.on('state', ({ state }) => {
@@ -641,7 +688,7 @@ for (const timing of ['cancel', 'destroy', 'pending read']) {
 
 test('A file read failure reports UNSUPPORTED_AUDIO and releases the context.', async () => {
   const f = fixture()
-  const m = f.create(instant)
+  const m = f.create(immediate)
   const errors = []
   m.on('error', e => errors.push(e.code))
   const file = { async arrayBuffer() { throw Error('The read failed.') } }
@@ -655,7 +702,7 @@ for (const point of ['listening', 'NO_INPUT', 'finishing']) {
   for (const action of ['cancel', 'restart', 'destroy']) {
     test(point + ' handles synchronous ' + action + ' without resuming the old take', async () => {
       const f = fixture()
-      const m = f.create(instant)
+      const m = f.create(immediate)
       const events = []
       let retry, finals = 0, flushes = 0
       function record(event) {
@@ -707,7 +754,7 @@ for (const point of ['listening', 'NO_INPUT', 'finishing']) {
 
 for (const name of ['level', 'update', 'progress']) {
   test('A restart during ' + name + ' stops delivery to later listeners', async () => {
-    const m = fixture().create(instant)
+    const m = fixture().create(immediate)
     let replacement, discarded
     const observed = []
     const off = m.on(name, event => {
@@ -734,7 +781,7 @@ for (const [source, code, fail] of [
 ]) {
   for (const when of ['idle', 'error', 'after rejection']) {
     test(source + ' delivers its error before a replacement from ' + when, async () => {
-      const m = fixture().create(instant)
+      const m = fixture().create(immediate)
       const events = []
       let original, replacement
       function replace() {
@@ -769,7 +816,7 @@ for (const [source, code, fail] of [
 }
 
 test('Destruction during terminal error delivery suppresses idle and subsequent errors.', async () => {
-  const m = fixture().create(instant)
+  const m = fixture().create(immediate)
   const events = []
   m.on('state', e => events.push(e.state))
   m.on('error', e => {
@@ -782,7 +829,7 @@ test('Destruction during terminal error delivery suppresses idle and subsequent 
 })
 
 test('Cancellation remains silent when an idle listener starts another take.', async () => {
-  const m = fixture().create(instant)
+  const m = fixture().create(immediate)
   const errors = []
   m.on('error', e => errors.push(e.code))
   const input = pcm(m)
@@ -796,4 +843,70 @@ test('Cancellation remains silent when an idle listener starts another take.', a
   assert.ok((await replacement.finish()).complete)
   assert.deepEqual(errors, [])
   m.destroy()
+})
+
+test('Batch joins file windows and publishes stable phrases before the final event.', async () => {
+  const f = fixture()
+  f.env.AudioContext.prototype.decodeAudioData = async () => ({
+    sampleRate: 16000, length: 50 * 16000, numberOfChannels: 1,
+    getChannelData: () => block(50 * 16000)
+  })
+  const m = f.create()
+  const snapshots = []
+  m.on('update', snapshot => snapshots.push(snapshot))
+  const words = [word('start'), word('cross', 23.8), word('next', 24.2),
+    word('other', 45), word('end', 49)]
+  f.handle = (msg, reply) => {
+    if (msg.type !== 'correct') return
+    const inside = words.filter(w => w.start * 16000 >= msg.start && w.end * 16000 <= msg.end)
+    for (const w of inside) {
+      f.now += 100
+      reply({ type: 'piece', words: [w] })
+    }
+    reply({ words: inside })
+    return true
+  }
+  const result = await m.transcribe(new Blob(['encoded']))
+  assert.equal(result.confirmed, 'start cross next other end')
+  assert.equal(result.processedSeconds, 50)
+  assert.equal(f.requests.filter(r => r.type === 'correct').length, 3)
+  assert.ok(snapshots.some(s => s.confirmed && s.progress < 1 && s.remainingMs > 0))
+  assert.ok(snapshots.every((s, i) => s.text === s.confirmed && (!i ||
+    s.confirmed.startsWith(snapshots[i - 1].confirmed) && s.progress >= snapshots[i - 1].progress)))
+  const input = pcm(m)
+  assert.equal((await input.finish()).mode, 'realtime')
+})
+
+test('A zero budget drains live audio and skips all post-stop review work.', async () => {
+  const f = fixture()
+  const m = f.create(immediate)
+  await m.prepare()
+  const input = pcm(m)
+  await input.push(block(32001))
+  const result = await input.finish()
+  assert.equal(result.processedSeconds, 32001 / 16000)
+  assert.ok(result.complete)
+  assert.ok(!f.requests.some(r => r.type === 'correct'))
+})
+
+test('A stalled earlier review cannot occupy the last phrase or rewrite its result.', async () => {
+  const f = fixture()
+  const mic = f.create({ mode: 'realtime' })
+  await mic.prepare()
+  let older
+  f.handle = (msg, reply, worker) => {
+    if (msg.type !== 'correct') return
+    if (worker.index === 1) older = reply
+    else reply({ words: [word('last', 9)] })
+    return true
+  }
+  const input = pcm(mic)
+  await input.push(block(10 * 16000))
+  const final = await input.finish()
+  assert.equal(final.text, 'last')
+  assert.ok(final.complete && final.coverage > 0 && final.coverage < 0.5)
+  older({ words: [word('stale')] })
+  await tick()
+  assert.equal(final.text, 'last')
+  assert.ok(f.workers.every(w => w.closed))
 })
