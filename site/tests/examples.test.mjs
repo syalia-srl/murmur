@@ -10,7 +10,9 @@ import { stage } from "../stage.mjs";
 const page = await readFile(new URL("../../index.html", import.meta.url), "utf8");
 const guide = await readFile(new URL("../../help.html", import.meta.url), "utf8");
 const generator = page.match(/<script id="examples">([\s\S]*?)<\/script>/)[1];
-const context = { URL };
+const viewer = page.match(/<script id="viewer">([\s\S]*?)<\/script>/)[1];
+const context = { URL, document: { querySelectorAll: () => [] } };
+runInNewContext(viewer, context);
 runInNewContext(generator, context);
 const { configuration, example, copyExample, wordErrorRate } = context;
 const defaults = {
@@ -206,11 +208,13 @@ function playground(prepare = async () => {}) {
   const elements = {};
   for (const [, id] of page.matchAll(/ id=(\w+)/g)) {
     elements[id] = {
-      id, dataset: {}, value: defaults[id] || "", children: [], firstChild: {}, parentElement: {},
+      id, style: {}, dataset: {}, value: defaults[id] || "", children: [], firstChild: {}, parentElement: {},
       classList: { toggle() {} }, setAttribute() {}, removeAttribute() {}, setSelectionRange() {},
       pause() {}, load() {}, append(child) { this.children.push(child); }
     };
   }
+  elements.viewer = { textContent: viewer };
+  elements.copy = {};
   elements.examples = { textContent: generator, previousElementSibling: { src: local } };
   elements.settings.elements = Object.keys(defaults).map(id => elements[id]);
   const sessions = [], tracks = [];
@@ -248,6 +252,10 @@ function playground(prepare = async () => {}) {
     } }
   };
   host.window.Murmur = host.Murmur;
+  host.document.addEventListener = (name, handler) => {
+    if (name === "input") elements.settings.oninput = () => handler({ target: { form: elements.settings } });
+  };
+  host.highlight = (pre, source) => { pre.textContent = source; };
   runInNewContext(generator, host);
   runInNewContext(page.match(/<script>\nconst \$ = id([\s\S]*?)<\/script>/)[0].slice(8, -9), host);
   return { elements, tracks, sessions, host };
@@ -308,10 +316,11 @@ test("Worker failure retains the visible result and releases the microphone", as
 test("File input and timed replay release the retained blob on reset", async () => {
   const { elements: ui, tracks, sessions, host } = playground();
   await new Promise(resolve => setImmediate(resolve));
-  const file = new Blob(["fixture"]);
+  const file = Object.assign(new Blob(["fixture"]), { name: "voice.wav" });
   ui.file.onchange({ target: { files: [file] } });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(sessions[0].file, file);
+  assert.equal(ui.fileName.textContent, file.name);
   assert.equal(ui.replay.disabled, false);
   const url = ui.player.src;
   const calls = [];
@@ -335,6 +344,7 @@ test("File input and timed replay release the retained blob on reset", async () 
   assert.equal(tracks.length, 0);
   ui.clear.onclick();
   assert.equal(ui.replay.disabled, true);
+  assert.equal(ui.fileName.textContent, "");
   await assert.rejects(fetch(url));
 });
 
@@ -413,4 +423,52 @@ test("A stale preparation cannot enable input after a language change", async ()
   finish();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(ui.run.disabled, false);
+});
+
+test("Both standalone viewers preserve hostile source as text and copy every byte", async () => {
+  assert.equal(guide.match(/<script id="viewer">([\s\S]*?)<\/script>/)[1], viewer);
+  const hostile = literal + '\r\n\t<img src=x onerror="alert(1)"> &amp; 😀';
+  for (const [source, kind] of [
+    [example("mic", configuration({ ...defaults, terms: hostile })), "tag"],
+    [JSON.stringify({ text: hostile }, null, 2), "key"],
+    [generator + "\n// " + hostile, "keyword"]
+  ]) {
+    const children = [];
+    let copied;
+    const host = {
+      document: {
+        querySelectorAll: () => [],
+        createDocumentFragment: () => ({ append: child => children.push(child) }),
+        createElement(tag) {
+          assert.equal(tag, "span");
+          return Object.seal({ className: "", textContent: "" });
+        }
+      },
+      navigator: { clipboard: { writeText: value => { copied = value; } } }
+    };
+    runInNewContext(viewer, host);
+    const pre = {
+      replaceChildren() {
+        this.textContent = children.map(child => typeof child === "string" ? child : child.textContent).join("");
+      }
+    };
+    host.highlight(pre, source);
+    assert(children.some(child => child.className === kind));
+    assert.equal(pre.textContent, source);
+    await host.copyExample(pre, {});
+    assert.deepEqual(Buffer.from(copied), Buffer.from(source));
+  }
+});
+
+test("The input meter follows the active session and returns to silence", async () => {
+  const { elements: ui, sessions } = playground();
+  await new Promise(resolve => setImmediate(resolve));
+  await ui.run.onclick();
+  sessions[0].events.level({ level: 0.001 });
+  assert.equal(ui.level.value, 0.001);
+  assert.equal(ui.fill.style.transform, "scaleX(0)");
+  sessions[0].events.level({ level: 1 });
+  assert.equal(ui.fill.style.transform, "scaleX(1)");
+  await ui.run.onclick();
+  assert.equal(ui.fill.style.transform, "scaleX(0)");
 });
