@@ -83,12 +83,21 @@ class Transcript {
     this.reviewEnd = Math.max(this.reviewEnd, end)
   }
 
-  correct(start, end, words) {
+  correct(start, end, words, closingAuto) {
     this.review(start, end)
     const from = start / RATE, to = end / RATE
     if (!words.some(w => mid(w) >= from && mid(w) < to)) return
     const left = this.cut === from ? this.head : this.merged()
     this.head = from ? joinAt(left, words, from) : words
+    // A bilingual pass can end at a pause and omit a separate final word.
+    // The live worker has already drained, so the remaining words are known.
+    if (closingAuto) {
+      const last = words.at(-1)
+      const extra = this.committed.filter(w => w.start > last.end)
+      if (extra.length && extra[0].start >= last.end + 0.6 && norm(extra[0].text) !== norm(last.text)) {
+        this.head = this.head.concat(extra)
+      }
+    }
     this.cut = to
   }
 

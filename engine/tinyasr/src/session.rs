@@ -34,6 +34,15 @@ fn confidence(ts: &[Token]) -> f32 {
     ts.iter().map(|t| t.logp).sum::<f32>() / ts.len() as f32
 }
 
+// Silence cannot change the comparison. Both streams use the same two
+// seconds of token history, measured from the newest emitted token.
+fn live_scores(a: &[Token], b: &[Token]) -> (f32, f32) {
+    let latest = a.last().into_iter().chain(b.last()).map(|t| t.frame).max().unwrap_or(0);
+    let first = latest.saturating_sub((2 * SR / FR) as u32);
+    let score = |ts: &[Token]| confidence(&ts[ts.partition_point(|t| t.frame < first)..]);
+    (score(a), score(b))
+}
+
 #[derive(Default)]
 struct AutoGate {
     wins: u8,
@@ -58,7 +67,7 @@ impl AutoGate {
         let recent = &tokens[tokens.len().saturating_sub(5)..];
         let last = recent.last().map_or(since, |t| i64::from(t.frame) * FR);
         let uncertain = recent.len() >= 3 && confidence(recent) < -0.55;
-        if uncertain || pos - last > 2 * SR || pos - since >= 12 * SR {
+        if uncertain || pos - last > 3 * SR / 2 || pos - since >= 6 * SR {
             self.locked_at = None;
             return true;
         }
@@ -611,7 +620,7 @@ impl<'m> Session<'m> {
             }
             // Only hypotheses that end at the same sample can compete.
             if changed && self.replay_pos.is_none() {
-                let (a, b) = (confidence(&self.stoks), confidence(tokens));
+                let (a, b) = live_scores(&self.stoks, tokens);
                 let swapped = b > a;
                 if swapped {
                     core::mem::swap(lang, &mut self.lang);
@@ -850,6 +859,17 @@ mod tests {
     use crate::model::LangInfo;
 
     #[test]
+    fn auto_compares_recent_tokens_on_the_same_clock() {
+        let old = Token { id: 1, frame: 100, logp: -0.02 };
+        let new = Token { frame: 151, logp: -0.30, ..old };
+        let (a, b) = live_scores(&[old], &[new]);
+        assert!(b > a);
+        assert_eq!(live_scores(&[new], &[old]), (b, a));
+        assert_eq!(live_scores(&[old, new], &[new]), (b, b));
+        assert_eq!(live_scores(&[old], &[old]), (old.logp, old.logp));
+    }
+
+    #[test]
     fn auto_needs_repeated_evidence_and_reopens_on_conflict() {
         let mut gate = AutoGate::default();
         for _ in 0..5 {
@@ -869,7 +889,7 @@ mod tests {
         gate.locked_at = Some(3 * SR);
         assert!(gate.reopen(6 * SR, &[token]));
         gate.locked_at = Some(3 * SR);
-        assert!(gate.reopen(15 * SR, &[Token { frame: 374, ..token }]));
+        assert!(gate.reopen(9 * SR, &[Token { frame: 224, ..token }]));
     }
 
     /// The end-of-turn rules' marks: no mark or a plain full stop is closed ("..." or the full stop); ? ! "..." stay;

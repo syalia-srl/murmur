@@ -933,3 +933,39 @@ test('Auto narrows only the final review when live and context evidence agree.',
     m.destroy()
   }
 })
+
+test('A short confidence dip preserves recent agreement but a language change cancels it.', async () => {
+  for (const [seconds, change, expected] of [[8, false, 'es'], [8, true, null], [14, false, null]]) {
+    const f = fixture()
+    const m = f.create({ mode: 'realtime' })
+    await m.prepare()
+    f.handle = (msg, reply) => {
+      if (msg.type !== 'push') return
+      reply({ language: change && msg.end === 7 * 16000 ? 'en' : 'es', stable: msg.end === 6 * 16000 })
+      return true
+    }
+    const input = pcm(m)
+    await input.push(block(seconds * 16000))
+    await input.finish()
+    assert.equal(f.requests.filter(msg => msg.type === 'correct').at(-1).preferred, expected)
+    m.destroy()
+  }
+})
+
+test('A final correction that stops before an isolated live word preserves that word.', async () => {
+  const f = fixture()
+  const m = f.create({ mode: 'realtime' })
+  await m.prepare()
+  f.handle = (msg, reply) => {
+    if (msg.type === 'finish') reply({ committed: [word('old', 1), word('ending', 2.5)] })
+    else if (msg.type === 'correct') reply({ words: [word('new', 1)] })
+    else return
+    return true
+  }
+  const input = pcm(m)
+  await input.push(block(3 * 16000))
+  const result = await input.finish()
+  assert.equal(result.text, 'new ending')
+  assert.ok(result.complete)
+  m.destroy()
+})

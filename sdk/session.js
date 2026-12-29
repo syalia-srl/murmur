@@ -148,6 +148,8 @@ class Session {
   accept(result) {
     this.transcript.live(result)
     this.liveMs += result.ms
+    if (result.language !== this.language) this.stableAt = undefined
+    if (result.stable) this.stableAt = this.processed
     this.language = result.language
     this.preferred = result.stable ? result.language : null
     this.update()
@@ -192,7 +194,12 @@ class Session {
     // reviews the tail. A late reply cannot overwrite the newer suffix.
     // Earlier corrections still compare both languages. Only the closing
     // window can use a stable live decision if recent context agrees.
-    const preferred = this.reviewLanguage && this.reviewLanguage !== this.preferred ? null : this.preferred
+    // A probe suspends the live lock. A recent matching bilingual review
+    // can still support it until a language change or one segment elapses.
+    const recent = this.stableAt !== undefined && this.processed - this.stableAt <= SEGMENT &&
+      this.processed - this.transcript.reviewEnd <= 2 * SEGMENT
+    const preferred = this.reviewLanguage && this.reviewLanguage !== this.language ? null :
+      this.preferred || (recent && this.reviewLanguage === this.language ? this.language : null)
     let size = SEGMENT
     if (this.cost) {
       // One language runs one encoder instead of two. Allow for shared work.
@@ -223,7 +230,8 @@ class Session {
     const cost = result.ms / length
     this.cost = this.cost ? 0.7 * this.cost + 0.3 * cost : cost
     if (result.language) this.reviewLanguage = result.language
-    this.transcript.correct(start, end, result.words)
+    const closingAuto = this.flushed && end === this.processed && this.owner.settings.languages.length === 2
+    this.transcript.correct(start, end, result.words, closingAuto)
     this.update()
   }
 
