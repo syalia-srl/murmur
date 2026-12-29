@@ -1,4 +1,4 @@
-// Murmur contributors modified this file on 2026-12-27. The engine notices describe the changes.
+// Murmur contributors modified this file on 2026-12-29. The engine notices describe the changes.
 //! C ABI (include/tinyasr.h). Results are JSON text owned by the object they came from, valid until the next call
 //! on it.
 #![allow(unsafe_code)]
@@ -356,6 +356,13 @@ pub unsafe extern "C" fn tinyasr_session_finish(s: *mut CSession) -> *const c_ch
 pub unsafe extern "C" fn tinyasr_session_lang(s: *const CSession) -> *const c_char {
     // SAFETY: s is null or came from tinyasr_session_new.
     unsafe { s.as_ref() }.map_or(core::ptr::null(), |s| lang_str(s.m, s.s.lang()))
+}
+
+/// The bilingual live decoder has a stable preference for one language.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn murmur_language_stable(s: *const CSession) -> bool {
+    // SAFETY: the caller passes a live session or null.
+    unsafe { s.as_ref() }.is_some_and(|s| s.s.language_stable())
 }
 
 #[unsafe(no_mangle)]

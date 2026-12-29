@@ -149,6 +149,7 @@ class Session {
     this.transcript.live(result)
     this.liveMs += result.ms
     this.language = result.language
+    this.preferred = result.stable ? result.language : null
     this.update()
   }
 
@@ -189,9 +190,14 @@ class Session {
     if (left <= 0) return this.job
     // A busy helper can finish its earlier window while the drained live worker
     // reviews the tail. A late reply cannot overwrite the newer suffix.
+    // Earlier corrections still compare both languages. Only the closing
+    // window can use a stable live decision if recent context agrees.
+    const preferred = this.reviewLanguage && this.reviewLanguage !== this.preferred ? null : this.preferred
     let size = SEGMENT
     if (this.cost) {
-      const affordable = Math.floor((remaining - 30) / this.cost)
+      // One language runs one encoder instead of two. Allow for shared work.
+      const cost = preferred ? this.cost * 0.6 : this.cost
+      const affordable = Math.floor((remaining - 30) / cost)
       if (affordable < left + Math.min(this.cursor, BEFORE)) {
         size = Math.min(size, affordable - BEFORE)
         if (size < RATE) return this.job
@@ -202,7 +208,7 @@ class Session {
     const worker = this.job ? this.live : this.helper
     this.reviewing = true
     try {
-      await this.correct(worker, start, this.processed, offset, this.slice(offset, this.processed))
+      await this.correct(worker, start, this.processed, offset, this.slice(offset, this.processed), preferred)
     } catch {
       if (!this.closed) this.fallback()
     } finally {
@@ -210,12 +216,13 @@ class Session {
     }
   }
 
-  async correct(worker, start, end, offset, pcm) {
+  async correct(worker, start, end, offset, pcm, preferred) {
     const length = pcm.length
-    const result = await worker.request('correct', this.id, { pcm, beamSize: 1 }, offset, offset + length)
+    const result = await worker.request('correct', this.id, { pcm, beamSize: 1, preferred }, offset, offset + length)
     if (this.closed || performance.now() >= this.deadline || start < this.transcript.reviewEnd) return
     const cost = result.ms / length
     this.cost = this.cost ? 0.7 * this.cost + 0.3 * cost : cost
+    if (result.language) this.reviewLanguage = result.language
     this.transcript.correct(start, end, result.words)
     this.update()
   }

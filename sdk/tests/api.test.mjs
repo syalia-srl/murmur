@@ -910,3 +910,26 @@ test('A stalled earlier review cannot occupy the last phrase or rewrite its resu
   assert.equal(final.text, 'last')
   assert.ok(f.workers.every(w => w.closed))
 })
+
+test('Auto narrows only the final review when live and context evidence agree.', async () => {
+  for (const [stable, context, expected] of [[true, 'es', 'es'], [false, 'es', null], [true, 'en', null]]) {
+    const f = fixture()
+    const m = f.create({ mode: 'realtime' })
+    await m.prepare()
+    f.handle = (msg, reply) => {
+      if (msg.type === 'correct') reply({ language: context })
+      else if (msg.type === 'finish') reply({ language: 'es', stable })
+      else return
+      return true
+    }
+    const input = pcm(m)
+    await input.push(block(8 * 16000))
+    const result = await input.finish()
+    const jobs = f.requests.filter(msg => msg.type === 'correct')
+    assert.equal(jobs.length, 2)
+    assert.equal(jobs[0].preferred, undefined)
+    assert.equal(jobs[1].preferred, expected)
+    assert.ok(result.complete)
+    m.destroy()
+  }
+})
