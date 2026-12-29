@@ -969,3 +969,128 @@ test('A final correction that stops before an isolated live word preserves that 
   assert.ok(result.complete)
   m.destroy()
 })
+
+const passage = Array.from({ length: 12 }, (_, i) => word('term' + i, 0.2 + i * 0.35))
+
+test('Realtime keeps the live passage when a closing review loses most of its words.', async () => {
+  for (const languages of [['es'], ['es', 'en']]) {
+    const f = fixture()
+    const m = f.create({ mode: 'realtime', languages })
+    await m.prepare()
+    f.handle = (msg, reply) => {
+      if (msg.type === 'finish') reply({ committed: passage, stable: true })
+      else if (msg.type === 'correct') reply({ words: passage.slice(0, 3) })
+      else return
+      return true
+    }
+    const input = pcm(m)
+    await input.push(block(5 * 16000))
+    const result = await input.finish()
+    assert.equal(result.text, passage.map(w => w.text).join(' '))
+    assert.equal(result.coverage, 1)
+    assert.equal(f.requests.filter(r => r.type === 'correct').length, 1)
+    m.destroy()
+  }
+})
+
+test('Realtime retries a sparse bilingual review once with the stable language and original audio.', async () => {
+  for (const recover of [true, false]) {
+    const f = fixture()
+    const m = f.create({ mode: 'realtime' })
+    await m.prepare()
+    const replacement = passage.slice(1).map(w => ({ ...w, text: w.text.toUpperCase() }))
+    const short = [word('missing', 0.5), word('context', 6.05)]
+    const updates = []
+    m.on('update', x => updates.push(x.text))
+    f.handle = (msg, reply) => {
+      if (msg.type === 'push') reply({ tail: passage, stable: true })
+      else if (msg.type === 'finish') reply({ committed: passage, stable: true })
+      else if (msg.type === 'correct') {
+        if (msg.start > 0) reply({ words: [word('ending', 7.5)] })
+        else if (!msg.preferred) reply({ words: short, language: 'en' })
+        else reply({ words: recover ? replacement : short })
+      } else return
+      return true
+    }
+    const input = pcm(m)
+    await input.push(block(8 * 16000).fill(0.25))
+    const result = await input.finish()
+    const jobs = f.requests.filter(r => r.type === 'correct')
+    assert.equal(jobs.length, 3)
+    assert.equal(jobs[1].preferred, 'es')
+    assert.deepEqual(jobs[1].pcm, jobs[0].pcm)
+    assert.ok(jobs[1].pcm.every(x => x === 0.25))
+    assert.ok(updates.every(text => !text.includes('missing')))
+    assert.equal(result.text, (recover ? replacement : passage).map(w => w.text).join(' ') + ' ending')
+    assert.equal(result.coverage, 1)
+    m.destroy()
+  }
+})
+
+test('A costly sparse review leaves time for the next window and preserves the live passage.', async () => {
+  const f = fixture()
+  const m = f.create({ mode: 'realtime' })
+  await m.prepare()
+  f.handle = (msg, reply) => {
+    if (msg.type === 'push') reply({ tail: passage, stable: true })
+    else if (msg.type === 'finish') reply({ committed: passage, stable: true })
+    else if (msg.type === 'correct') {
+      if (!msg.start) {
+        f.now += 5900
+        reply({ words: [word('missing', 2)], ms: 5900 })
+      } else reply({ words: [word('ending', 7.5)] })
+    } else return
+    return true
+  }
+  const input = pcm(m)
+  await input.push(block(8 * 16000))
+  const result = await input.finish()
+  assert.equal(f.requests.filter(r => r.type === 'correct').length, 2)
+  assert.equal(result.text, passage.map(w => w.text).join(' ') + ' ending')
+  m.destroy()
+})
+
+test('Realtime accepts shorter corrections when they retain substantial speech.', async () => {
+  const f = fixture()
+  const m = f.create({ mode: 'realtime' })
+  await m.prepare()
+  const shorter = passage.filter((_, i) => i % 2 === 1)
+  f.handle = (msg, reply) => {
+    if (msg.type === 'finish') reply({ committed: passage })
+    else if (msg.type === 'correct') reply({ words: shorter })
+    else return
+    return true
+  }
+  const input = pcm(m)
+  await input.push(block(5 * 16000))
+  const result = await input.finish()
+  assert.equal(result.text, shorter.map(w => w.text).join(' '))
+  m.destroy()
+})
+
+test('A delayed recovery cannot replace a newer closing review.', async () => {
+  const f = fixture()
+  const m = f.create({ mode: 'realtime' })
+  await m.prepare()
+  let retry, closing
+  f.handle = (msg, reply) => {
+    if (msg.type === 'push') reply({ tail: passage, stable: true })
+    else if (msg.type === 'finish') reply({ committed: passage, stable: true })
+    else if (msg.type === 'correct') {
+      if (msg.start > 0) closing = () => reply({ words: [word('ending', 7.5)] })
+      else if (msg.preferred) retry = () => reply({ words: passage.map(w => ({ ...w, text: 'late' })) })
+      else reply({ words: [word('missing', 0.5)] })
+    } else return
+    return true
+  }
+  const input = pcm(m)
+  await input.push(block(8 * 16000))
+  const pending = input.finish()
+  await tick()
+  closing()
+  retry()
+  const result = await pending
+  assert.equal(result.text, passage.map(w => w.text).join(' ') + ' ending')
+  assert.equal(result.coverage, 1)
+  m.destroy()
+})

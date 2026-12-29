@@ -225,14 +225,30 @@ class Session {
 
   async correct(worker, start, end, offset, pcm, preferred) {
     const length = pcm.length
-    const result = await worker.request('correct', this.id, { pcm, beamSize: 1, preferred }, offset, offset + length)
+    const auto = this.owner.settings.languages.length === 2
+    const retry = auto && !preferred && this.preferred
+    const request = (audio, language) => worker.request('correct', this.id,
+      { pcm: audio, beamSize: 1, preferred: language }, offset, offset + length)
+    // The channel transfers its input buffer. Only a possible retry needs a copy.
+    const result = await request(retry ? pcm.slice() : pcm, preferred)
     if (this.closed || performance.now() >= this.deadline || start < this.transcript.reviewEnd) return
     const cost = result.ms / length
     this.cost = this.cost ? 0.7 * this.cost + 0.3 * cost : cost
-    if (result.language) this.reviewLanguage = result.language
-    const closingAuto = this.flushed && end === this.processed && this.owner.settings.languages.length === 2
-    this.transcript.correct(start, end, result.words, closingAuto)
-    this.update()
+    const closingAuto = this.flushed && end === this.processed && auto
+    const apply = r => {
+      const accepted = this.transcript.correct(start, end, r.words, closingAuto)
+      if (accepted && r.language) this.reviewLanguage = r.language
+      this.update()
+      return accepted
+    }
+    if (apply(result) || !retry || this.closed || this.preferred !== retry) return
+    // A live retry must fit before the next window. Stop keeps its original deadline.
+    const remaining = this.final ? this.deadline - performance.now() :
+      Math.min(SEGMENT * 1000 / RATE - result.ms, (end + SEGMENT + AFTER - this.samples) * 1000 / RATE)
+    if (remaining < result.ms * 0.6 + 30) return
+    const second = await request(pcm, retry)
+    if (this.closed || performance.now() >= this.deadline || this.transcript.reviewEnd !== end) return
+    apply(second)
   }
 
   async batch() {
