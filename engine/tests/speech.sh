@@ -14,6 +14,9 @@ ffmpeg -loglevel error -f lavfi \
 espeak-ng -s 150 -v es-la --stdout \
     'Buenos días. Esta es una prueba de reconocimiento de voz en español. Muchas gracias.' |
     ffmpeg -loglevel error -i - -ar 16000 -f f32le "$MURMUR_ENGINE_PCM/es.raw"
+export MURMUR_SPANISH_PCM="$MURMUR_ENGINE_PCM/spanish.raw"
+espeak-ng -s 165 -v es-la --stdout 'La biblioteca abre mañana por la tarde.' |
+    ffmpeg -loglevel error -i - -ac 1 -ar 16000 -f f32le "$MURMUR_SPANISH_PCM"
 (cd "$MURMUR_ENGINE_PCM" && sha256sum --strict -c - <<'HASHES'
 ea54e75d4767c163aeb53ae33da93b02092944bf0c2e05ac4ecbdf7dadb44eda  cap.raw
 3cb3a34b36eb11a2c010b39536fdeeb343f2b4a5226d8ceb8139218a0c90c631  en.raw

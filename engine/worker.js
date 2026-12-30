@@ -68,7 +68,7 @@ function timed(words, offset, limit) {
   }))
 }
 
-function decode(pcm, code, beam, offset) {
+function decode(pcm, code, beam, offset, retryEnd = 0) {
   const file = withBytes(cstring(code), lang => withBytes(new Uint8Array(256), error => {
     const ptr = wasm.tinyasr_file_new(model, lang, hints.length > 1 ? Math.max(2, beam) : beam, error, 256)
     if (!ptr) throw Error(stringAt(error))
@@ -76,6 +76,7 @@ function decode(pcm, code, beam, offset) {
   }))
   const words = []
   try {
+    if (retryEnd) wasm.murmur_file_retry_end(file, retryEnd)
     if (hints.length > 1) withBytes(hints, p => wasm.murmur_file_hints(file, p))
     const drain = () => {
       for (let r; (r = wasm.tinyasr_file_next(file));) {
@@ -89,7 +90,7 @@ function decode(pcm, code, beam, offset) {
     }
     wasm.tinyasr_file_finish(file)
     drain()
-    return { words, code, score: wasm.murmur_file_score(file) }
+    return { words, code, score: wasm.murmur_file_score(file), emptyEnd: wasm.murmur_file_empty_end(file) }
   } finally {
     wasm.tinyasr_file_free(file)
   }
@@ -112,10 +113,20 @@ function correct({ pcm, start, end, beamSize = 1, pieces, sessionId, revision, p
     if (to < pcm.length && (languages.length === 1 || silence < 15)) continue
     const part = pcm.subarray(from, to)
     const order = preferred && languages.includes(preferred) ? [preferred, ...languages.filter(c => c !== preferred)] : languages
+    // An empty result in the other language is normal. Only retry a lost
+    // speech segment, once, with the full pause and the usual silence padding.
     let best
+    const retry = []
     for (const lang of order) {
       const candidate = decode(part, lang, beamSize, start + from)
+      if (candidate.emptyEnd) retry.push(candidate)
       if (!best || candidate.score > best.score) best = candidate
+    }
+    if (!best.words.length) {
+      for (const { code, emptyEnd } of retry) {
+        const candidate = decode(part, code, beamSize, start + from, emptyEnd)
+        if (candidate.score > best.score) best = candidate
+      }
     }
     if (best.words.length) {
       words.push(...best.words)

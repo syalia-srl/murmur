@@ -47,6 +47,8 @@ pub struct Transcription<'m> {
     pending: alloc::collections::VecDeque<Vec<Word>>, // multi-piece lookahead (~4 pieces) when tinypar is bound
     ctx_graph: Option<crate::context::ContextGraph>, // context biasing
     pub(crate) evidence: (f32, usize),
+    pub(crate) empty_end: usize,
+    pub(crate) retry_end: usize,
     eof: bool,
 }
 
@@ -64,6 +66,7 @@ impl<'m> Transcription<'m> {
             lang, beam: beam.max(1), open0: 0, ctx: 0, eou_tried_to: 0, ended: true, last_end: 0.0,
             para: crate::tinypar::ParaState::new(), pending: alloc::collections::VecDeque::new(),
             ctx_graph: None, evidence: (0.0, 0), eof: false,
+            empty_end: 0, retry_end: 0,
         })
     }
 
@@ -267,9 +270,8 @@ impl Transcription<'_> {
         let tail_pad = (SR / FR) as usize;
         // when the end-of-turn head ends the sentence, the piece is decoded from the encoder output the
         // head has just read: one encoder pass, not two. That audio ends 0.24 s into the pause, with no silence added
-        // (the head needs it so: with 0.8 s more silence heard, its P falls from ~0.95 to ~0.4); the words come out
-        // the same or better (FLEURS, LibriSpeech, Golos, VOA: WER within +-0.3 of decoding the piece again with the
-        // silence added, no last words lost)
+        // (the head needs it so: with 0.8 s more silence heard, its P falls from ~0.95 to ~0.4).
+        // Some short pauses leave the decoder without enough trailing context to emit any tokens.
         let share = self.m.asr.has_head();
         loop {
             let Some(first) = self.speech_from(self.open0) else {
@@ -299,7 +301,11 @@ impl Transcription<'_> {
                     }
                     if b > self.eou_tried_to && self.vf_slice(b, (b + 6).min(n)).iter().all(|v| !v) {
                         self.eou_tried_to = b;
-                        let p = if share && self.ctx == 0 {
+                        // The first pass already confirmed this boundary. Reuse its decision
+                        // but leave the encoder empty so the full pass includes silence padding.
+                        let p = if self.retry_end == (b + 6).min(n) {
+                            Some(1.0)
+                        } else if share && self.ctx == 0 {
                             // the turn as a decoding hears it (long silences cut), up to this point of the pause
                             let (mut x, map) = compress(self.audio_slice(self.open0, b), self.vf_slice(self.open0, b), self.open0 as i64);
                             x.truncate(map.len() * FR as usize);
@@ -335,7 +341,14 @@ impl Transcription<'_> {
             let a = self.open0.saturating_sub(self.ctx).max(self.base_frame);
             let cg = self.ctx_graph.as_ref();
             let (tk, map) = match pre {
-                Some((map, (enc, te))) => (self.m.asr.search(&enc, te, self.lang, self.beam, false, cg), map),
+                Some((map, (enc, te))) => {
+                    let tk = self.m.asr.search(&enc, te, self.lang, self.beam, false, cg);
+                    // The worker can recover this speech if every language returned empty.
+                    if tk.is_empty() && self.empty_end == 0 {
+                        self.empty_end = b;
+                    }
+                    (tk, map)
+                }
                 None => {
                     let (x, map) = compress(self.audio_slice(a, b), self.vf_slice(a, b), a as i64);
                     (self.m.asr.full(&x, self.lang, self.beam, false, cg), map)

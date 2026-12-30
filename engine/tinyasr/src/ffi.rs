@@ -681,6 +681,16 @@ unsafe extern "C" fn murmur_file_hints(p: *mut CFile, hints: *const c_char) {
 }
 
 #[unsafe(no_mangle)]
+unsafe extern "C" fn murmur_file_empty_end(p: *const CFile) -> usize {
+    unsafe { &*p }.f.empty_end
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn murmur_file_retry_end(p: *mut CFile, end: usize) {
+    unsafe { &mut *p }.f.retry_end = end;
+}
+
+#[unsafe(no_mangle)]
 unsafe extern "C" fn murmur_file_score(p: *const CFile) -> f32 {
     let (sum, n) = unsafe { &*p }.f.evidence;
     if n == 0 { f32::NEG_INFINITY } else { sum / n as f32 }
