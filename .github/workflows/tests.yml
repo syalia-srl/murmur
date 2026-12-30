@@ -46,9 +46,22 @@ jobs:
           npm ci --ignore-scripts
           if [[ "${{ github.event.repository.private }}" == "false" ]]; then
             sudo apt-get update
-            sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng pulseaudio
+            sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng pulseaudio pulseaudio-utils
             npx playwright install-deps chromium firefox webkit
           fi
           npx playwright install chromium firefox webkit
-          scripts/preflight.sh
-          make release-test
+      - name: The hosted runner keeps an audio sink available throughout the browser tests
+        if: startsWith(github.ref, 'refs/heads/release/') && !github.event.repository.private
+        run: |
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=murmur_ci
+          pactl set-default-sink murmur_ci
+          pactl list short sinks
+      - name: The browsers verify that their audio clocks advance
+        if: startsWith(github.ref, 'refs/heads/release/')
+        run: scripts/preflight.sh
+      - name: The release suite checks the archives and the browser matrix
+        if: startsWith(github.ref, 'refs/heads/release/')
+        env:
+          MURMUR_ASSETS: ${{ runner.temp }}/murmur-assets
+        run: make release-test
