@@ -44,6 +44,11 @@ jobs:
             curl -fsSL --retry 3 "https://raw.githubusercontent.com/dkaraush/tinyasr/70dc7786290e6481693242ab9f296b6e446576e1/models/$file" -o "$MURMUR_ASSETS/$file"
           done < engine/models.sha256
           npm ci --ignore-scripts
+          if [[ "${{ github.event.repository.private }}" == "false" ]]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng pulseaudio
+            npx playwright install-deps chromium firefox webkit
+          fi
           npx playwright install chromium firefox webkit
           scripts/preflight.sh
           make release-test
