@@ -1,8 +1,20 @@
 # Murmur release notes
 
-## Unreleased
+## 0.2.0
 
-Murmur replaces the four recognition strategies with Realtime and Batch. The SDK replaces the recognition object with mode and an optional Realtime finishBudgetMs. Snapshots report mode. Batch reports progress and remainingMs.
+Murmur replaces four recognition strategies with two modes. Realtime
+shows words as the speaker talks. Batch prioritizes transcription quality
+and reports progress and an estimate of the remaining time.
+
+Hosts now pass `mode: "realtime"` or `mode: "batch"` in place of the
+`recognition` object. Realtime accepts an optional `finishBudgetMs` from
+0 to 3000. The default allows 3000 milliseconds for extra corrections.
+The budget does not limit the time the decoder needs to finish the audio.
+Snapshots report `mode`. Batch also reports `progress` and `remainingMs`.
+
+Automatic language selection adapts to Spanish and English during live
+dictation. When the decoder switches languages, it preserves complete
+words that precede the audio it can replay.
 
 ## 0.1.0
 
