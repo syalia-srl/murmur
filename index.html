@@ -772,7 +772,7 @@ dialog .codebox pre{max-height:calc(94dvh - 8rem)}
 </div></header>
 <main id=try>
 <div class=intro><h1>Speech playground</h1>
-<p><strong>0.2.0 preview</strong> · Murmur transcribes English and Spanish in your browser. Your audio stays on this device.</p></div>
+<p>Murmur transcribes English and Spanish in your browser. Your audio stays on this device.</p></div>
 <div class=grid>
 <section class=su-card>
 <div class=line><h2 class=eyebrow>Audio input</h2><div id=modelPanel>
@@ -858,13 +858,16 @@ dialog .codebox pre{max-height:calc(94dvh - 8rem)}
 <small>These paths affect the example code. The playground ignores these paths.</small>
 </details>
 <a href="./help.html#offline">Hosting and offline guide</a>
-<p id=bundleInfo>The preview uses the hosted SDK. The offline bundle will accompany the 0.2.0 release.</p></div>
+<a id=bundle class=su-btn href="https://github.com/syalia-srl/murmur/releases/download/v0.2.0/murmur-offline-v0.2.0.zip"><span class="material-icons mi-inline" aria-hidden=true>file_download</span>Offline bundle (.zip)</a>
+<details><summary>Size and SHA-256</summary>
+<small id=bundleInfo>v0.2.0 · 37027395 bytes · SHA-256 d8b34f7d618b14ee30354265e3ab15aeb0da3d2eb9f65e618e9349216a08413f</small>
+</details></div>
 <div class=su-card>
 <div class=su-tabs id=sources><button class="su-tab is-active" data-type=mic>Microphone</button><button class=su-tab data-type=file>File</button><button class=su-tab data-type=media>MediaStream</button><button class=su-tab data-type=pcm>PCM</button></div>
 <pre id=snippet data-lang=HTML></pre><small id=copyState role=status></small>
 </div></div>
 </section>
-<footer>Murmur 0.2.0 preview <a href="https://github.com/syalia-srl/murmur/blob/fd2548f5195b300f7446438a1077c08204edb74d/LICENSE">GPLv3 or later</a> <a href="./preview-fd2548f/source-fd2548f.zip">Corresponding source (.zip)</a> <a href="https://github.com/syalia-srl/murmur">GitHub</a></footer></main>
+<footer>Murmur 0.2.0 <a href="https://github.com/syalia-srl/murmur/blob/v0.2.0/LICENSE">GPLv3 or later</a> <a href="https://github.com/syalia-srl/murmur/releases/download/v0.2.0/murmur-source-v0.2.0.zip">Corresponding source (.zip)</a> <a href="https://github.com/syalia-srl/murmur">GitHub</a></footer></main>
 <script id="viewer">
 // Both standalone pages carry this viewer. Only text nodes receive source bytes.
 function highlight(pre, source) {
@@ -939,10 +942,10 @@ function codePanel(pre) {
 }
 document.querySelectorAll("pre[data-lang]").forEach(codePanel);
 </script>
-<script src="https://syalia.com/murmur/preview-fd2548f/murmur.js"></script>
+<script src="https://syalia.com/murmur/v0.2.0/murmur.js"></script>
 <script id="examples">
 const localScript = "./murmur/murmur.js";
-const cdnScript = "https://syalia.com/murmur/preview-fd2548f/murmur.js";
+const cdnScript = "https://syalia.com/murmur/v0.2.0/murmur.js";
 
 function invalid(field, message) {
   throw Object.assign(new Error(message), { field });
