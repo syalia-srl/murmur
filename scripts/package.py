@@ -80,7 +80,7 @@ def build(root):
         'engine/tests/*.sh', 'engine/tests/*.mjs', 'engine/licenses/*.txt',
         'engine/tinyasr/*.toml', 'engine/tinyasr/src/*.rs',
         'engine/tinyasr/web/wasm/*.toml', 'engine/tinyasr/web/wasm/src/*.rs',
-        'sdk/*.js', 'sdk/*.mjs', 'sdk/tests/*.mjs', 'site/*.md', 'site/*.mjs',
+        'sdk/*.js', 'sdk/*.mjs', 'sdk/tests/*.mjs', 'site/*.md', 'site/*.mjs', 'site/landing.html',
         'site/tests/*.mjs', 'scripts/*.py', 'scripts/*.sh', 'tests/*.mjs',
         'tests/*.py', 'tests/*.js', 'tests/*.html', 'licenses/*.txt', 'docs/chapters/*.md'
     ]:

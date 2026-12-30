@@ -34,6 +34,7 @@ export async function stage(zip, destination, delivery) {
         '<option selected value=cdn>CDN</option><option value=local>');
   }
   await writeFile(destination, html);
+  return { tag, size };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)

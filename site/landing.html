@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+function followBookmark() {
+  if (location.hash === '#try' || location.hash === '#embed')
+    location.replace('./playground/' + location.search + location.hash)
+}
+followBookmark()
+window.addEventListener('hashchange', followBookmark)
+</script>
+<title>Murmur · Private voice dictation by Syalia</title>
+<meta name="description" content="Murmur turns speech into text in English and Spanish. Your browser processes the audio on your device.">
+<style>/*FONTS*/
+:root{color-scheme:dark;--bg:#060b14;--line:#253140;--soft:#aab8ca;--mint:#66ecd0;--display:"Space Grotesk",sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f4f8fc;font:16px/1.6 Inter,sans-serif}
+html{scroll-behavior:smooth;scroll-padding-top:20px}
+a{color:inherit;text-decoration:none}a:hover,summary:hover{color:var(--mint)}button,select{cursor:pointer;font:inherit;color:inherit;background:none;border:0;padding:0}
+button:disabled,select:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:2px solid var(--mint);outline-offset:5px}
+[hidden]{display:none!important}
+.wrap{width:min(1104px,90%);margin:auto}
+nav,nav div,.row,.logo,.buttons,.btn,.tools,.lang,footer,.related,.links,.badge{display:flex;align-items:center}
+nav,footer,.tools{justify-content:space-between}
+nav{height:82px;position:relative;z-index:2}
+nav div{gap:32px;font-size:14px;color:#c1ccdc;font-weight:500}
+.logo{font:700 25px/1 var(--display);letter-spacing:-1.3px;gap:11px;color:white}
+.logo svg{width:37px;height:40px;color:var(--mint)}
+svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.git{border:1px solid #ffffff30;color:white;padding:8px 16px;border-radius:30px;display:flex;align-items:center;gap:9px}
+.git svg{width:17px}
+.intro{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 42% 42%,#0b242c88,transparent 58%),radial-gradient(ellipse at 90% 51%,#11163a99,transparent 58%)}
+.hero{padding:53px 0 84px;text-align:center}
+.eyebrow,.badge,.tag{font:600 11px/1.5 Inter,sans-serif;letter-spacing:1.65px;text-transform:uppercase;color:var(--mint)}
+.badge{justify-content:center;gap:10px;font-size:10px;letter-spacing:2px}
+.badge:before,.badge:after{content:"";height:1px;width:28px;background:#67e7d870}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{font-family:var(--display);font-weight:600;line-height:1.05;letter-spacing:-.05em}
+h1{font-size:clamp(64px,6.45vw,98px);margin:16px auto 20px;line-height:.98;letter-spacing:-.069em}
+h1 span{display:block;color:var(--mint);background:linear-gradient(108deg,#7dfbd2 30%,#58e0d9 52%,#85bcff 75%);background-clip:text;-webkit-text-fill-color:transparent;padding:0 6px 6px}
+.lead{font-size:clamp(16px,1.35vw,19px);color:#bac9d8;line-height:1.58;margin:auto;max-width:590px;text-wrap:balance}
+.stage{position:relative;margin:39px auto 0}
+canvas{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:100vw;height:540px;pointer-events:none;z-index:-1}
+.demo{max-width:674px;margin:auto;background:linear-gradient(130deg,#11232ef7,#0d1826fa 52%,#121a31fa);border:1px solid #405462;border-radius:26px;box-shadow:0 32px 80px #02071185,0 0 0 6px #ffffff04,inset 0 1px #ffffff09;backdrop-filter:blur(20px);position:relative;padding:20px 24px 23px}
+.tools{gap:8px;min-height:34px}
+.tag{color:#98aabd;display:flex;gap:8px;align-items:center;font-size:10px;letter-spacing:1.45px;text-align:left}
+.tag:before{content:'';width:6px;height:6px;background:#7d94a9;border-radius:50%}
+[data-state=live] .tag:before{background:#ff8084;box-shadow:0 0 0 4px #ff808421}
+[data-state=done] .tag:before{background:var(--mint)}
+.lang{position:relative;font-size:13px;color:#cad9e8;gap:6px;padding:5px 0}
+.lang svg{width:16px}
+.lang select{position:absolute;inset:0;width:100%;opacity:0}
+.lang:focus-within{outline:2px solid var(--mint);border-radius:8px}
+option{background:#142333}
+#transcript,#editor{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.38;font-family:var(--display);font-size:clamp(22px,2.2vw,30px);letter-spacing:-.033em;font-weight:500}
+#transcript{max-height:215px;overflow:auto;text-align:center}
+#editor{width:100%;min-height:84px;max-height:40vh;resize:vertical;color:white;background:none;border:0;text-align:left;padding:6px;font-size:22px;border-bottom:1px solid var(--line)}
+.text{display:grid;align-items:center;min-height:112px;padding:16px 2px 22px}
+#draft{color:#92a7bc}
+[data-state=example] #draft{color:var(--mint)}
+[data-state=example] #transcript:after,[data-state=live] #transcript:after{content:'';background:var(--mint);width:2px;height:.95em;display:inline-block;margin-left:4px;vertical-align:-.1em;animation:blink 1.15s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+.buttons{justify-content:center;gap:12px;flex-wrap:wrap}
+.btn{justify-content:center;gap:9px;font-size:14px;font-weight:600;border:1px solid #ffffff30;border-radius:50px;min-height:48px;padding:0 23px;background:#ffffff03;transition:.18s}
+.btn:hover:not(:disabled){background:#ffffff10;border-color:#a1bccd}
+.primary{color:#06241f;background:var(--mint);border-color:transparent}
+.primary:hover:not(:disabled){background:#98ffe3;color:#05251d;border-color:transparent;transform:translateY(-1px)}
+[data-state=live] .primary{background:#ff9d99;color:#250907}
+#meter{display:flex;align-items:center;gap:2px;height:20px}
+#meter i{width:2px;min-height:3px;border-radius:2px;background:#ffaaa6}
+#hint{font-size:12px;line-height:1.55;color:#a6b6c8;margin:17px auto 0;text-wrap:balance}
+#hint.error{color:#ffb4a9}
+#hint.busy:before{content:"";display:inline-block;width:10px;height:10px;margin-right:8px;border:2px solid #547485;border-top-color:var(--mint);animation:spin 1s linear infinite;border-radius:50%;vertical-align:-2px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.related{justify-content:center;gap:20px;font-size:13px;color:#b1c2d4;margin:25px auto 0}
+.related a,.related button{display:inline-flex;align-items:center;gap:7px}.related svg{width:16px}
+.related button:hover{color:var(--mint)}
+.sep{width:3px;height:3px;border-radius:5px;background:#7f92a4}
+.section{border-top:1px solid var(--line);padding:94px 0}
+h2{font-size:clamp(35px,4vw,55px);max-width:760px;margin:17px 0 22px;text-wrap:balance}
+h3{font-size:22px;letter-spacing:-.025em;margin:19px 0 11px}
+.section p,details p,footer{color:var(--soft)}
+.features,.uses,.split{display:grid;gap:32px}
+.features{grid-template-columns:repeat(4,1fr);margin-top:54px}
+.features svg{color:var(--mint);width:26px;height:26px}
+.features article,.uses article{border-top:1px solid var(--line);padding-top:27px}
+article p{font-size:15px}
+.split{grid-template-columns:1fr 1.1fr;align-items:center;gap:8%}
+.flow{border:1px solid #284149;display:flex;align-items:center;justify-content:space-evenly;gap:10px;padding:64px 14px;border-radius:20px;background:radial-gradient(ellipse at top,#113138,#0b141f)}
+.flow span{display:grid;justify-items:center;gap:14px;font-size:14px}
+.flow svg{color:var(--mint);width:31px;height:31px}.flow b{color:#598c96}
+.uses{grid-template-columns:repeat(3,1fr);margin-top:54px}
+.uses h3{margin-top:0}
+.links{gap:18px;margin-top:27px;font-size:14px;flex-wrap:wrap}
+.links>a:not(.btn),details a,footer a:hover{color:var(--mint)}
+.code{border:1px solid #314052;background:#0d1523;border-radius:16px;min-width:0;overflow:hidden}
+.code .tools{padding:14px 20px;color:#96aec6;border-bottom:1px solid #243141;font:13px monospace}
+pre{margin:0;padding:24px;overflow:auto;font:14px/1.9 ui-monospace,monospace;text-align:left;color:#c7d8f2;tab-size:2}
+pre strong{color:#c0a3ff;font-weight:normal}pre em{color:var(--mint);font-style:normal}
+dialog{background:#0d1523;color:#f1f7ff;border:1px solid #344d63;border-radius:16px;padding:0;width:min(960px,94%);max-height:86dvh}
+dialog .tools{padding:15px 20px;background:#122134;position:sticky;top:0;z-index:1}
+dialog::backdrop{background:#030912cb}dialog pre{font-size:13px;overflow:auto;max-height:65vh}
+summary{cursor:pointer;font-weight:500;padding:20px 0;list-style:none;display:flex;justify-content:space-between;gap:15px}
+summary::-webkit-details-marker{display:none}
+summary:after{content:"+";font:22px var(--display);color:var(--mint)}
+details[open] summary:after{content:"−"}
+details{border-bottom:1px solid var(--line)}
+details p{padding:0 0 24px;font-size:15px}
+#faq{align-items:start}
+footer{padding:30px 0 46px;gap:20px;font-size:13px;flex-wrap:wrap;border-top:1px solid var(--line)}
+footer .links{margin:0;font-size:13px}
+footer .links a:not(.btn){color:inherit}
+@media(max-width:950px){.features{grid-template-columns:1fr 1fr}.split{grid-template-columns:1fr;gap:36px}.section{padding:66px 0}.hero{padding-top:36px}nav div{gap:20px}}
+@media(max-width:700px){
+.wrap{width:calc(100% - 36px)}nav{height:66px}nav div{gap:17px;font-size:13px}nav .wide{display:none}.git{padding:6px 11px;font-size:12px;gap:6px}.logo{font-size:21px;gap:7px}.logo svg{width:30px}
+.hero{padding:39px 0 62px}h1{font-size:clamp(40px,11.8vw,68px);line-height:1.01;margin:18px 0 15px}
+.lead{font-size:16px;max-width:420px}.stage{margin-top:46px}.demo{padding:13px 15px 18px;border-radius:21px}.text{min-height:122px;padding:15px 2px}
+.btn{min-height:46px;padding:0 16px;font-size:13px;gap:7px}.buttons{gap:8px}
+#hint{margin-top:14px}.related{margin-top:23px}
+canvas{height:440px}.features,.uses{gap:24px}.uses{grid-template-columns:1fr}.flow{padding:45px 8px}.flow span{font-size:12px}
+h3{font-size:19px}article p{font-size:14px}.section{padding:56px 0}.features{margin-top:32px}
+pre{font-size:12px;padding:16px}footer{align-items:flex-start;flex-direction:column}
+}
+@media(max-width:400px){.btn{padding:0 12px}.features{grid-template-columns:1fr}.buttons{gap:6px}.related{gap:11px}.lang{font-size:12px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+</style></head>
+<body>
+<svg style="position:absolute;width:0;height:0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="brand" viewBox="0 0 40 40"><path d="M3 17v6m6-12v18m6-24v30m6-21v12m6-18v24m6-19v14m6-10v6" stroke-width="3.7"/></symbol>
+<symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0014 0v-2m-7 9v3m-4 0h8"/></symbol>
+<symbol id="file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8zm0 0v6h6M8 14v2m4-5v8m4-6v4"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0110 0v3m-5 5v2"/></symbol>
+<symbol id="code" viewBox="0 0 24 24"><path d="m7 6-6 6 6 6m10-12 6 6-6 6M14 3l-4 18"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+<symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></symbol>
+<symbol id="offline" viewBox="0 0 24 24"><path d="M5 18H4a4 4 0 01-1-8m3-4a7 7 0 0113 3 5 5 0 012 9M9 18h6M2 2l20 20"/></symbol>
+<symbol id="chip" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 1v3m6-3v3M9 20v3m6-3v3M1 9h3m-3 6h3m16-6h3m-3 6h3M9 9h6v6H9z"/></symbol>
+<symbol id="text" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h12"/></symbol>
+</defs></svg>
+<div class="intro" id="home"><nav class="wrap" aria-label="Main"><a class="logo" href="#home"><svg><use href="#brand"/></svg>Murmur</a>
+<div><a class="wide" href="#how">How it works</a><a href="#developers">Developers</a><a href="#faq" class="wide">FAQ</a><a class="git" href="https://github.com/syalia-srl/murmur">GitHub <svg><use href="#arrow"/></svg></a></div></nav>
+<main class="wrap hero">
+<div class="badge">Open source · {{version}}</div>
+<h1>Your browser <span>takes dictation.</span></h1>
+<p class="lead">Murmur turns speech into text in English and Spanish.<br> Your audio stays on your device.</p>
+<div class="stage">
+<canvas id="wave" aria-hidden="true"></canvas>
+<section id="demo" data-state="example" class="demo" aria-label="Murmur dictation">
+<div class="tools"><span id="state" class="tag">Example</span><div id="meter" hidden aria-hidden="true"></div>
+<label class="lang"><svg><use href="#globe"/></svg><span id="choice">Auto</span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg><select id="lang" aria-label="Recognition language"><option value="">Auto</option><option value="en">English</option><option value="es">Spanish</option></select></label></div>
+<div class="text">
+<div id="transcript"><span id="fixed">The meeting starts </span><span id="draft">at nine.</span></div>
+<textarea id="editor" aria-label="Editable transcript" hidden></textarea>
+</div>
+<div class="buttons">
+<button id="speak" class="btn primary"><svg><use href="#mic"/></svg>Microphone</button>
+<button id="upload" class="btn"><svg><use href="#file"/></svg>Audio file</button>
+<input id="fileInput" type="file" accept="audio/*" hidden>
+<button id="finish" class="btn primary" hidden><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" fill="currentColor" rx="2"/></svg>Stop</button>
+<button id="abort" class="btn" hidden>Cancel</button>
+<button id="copy" class="btn primary" hidden>Copy text</button>
+<button id="again" class="btn" hidden>New take</button>
+</div>
+<div role="status" id="hint">The first session loads about 35 MB.</div>
+</section>
+</div>
+<div class="related"><button id="source"><svg><use href="#code"/></svg>Demo code</button><span class="sep"></span><a href="./playground/">Full playground <svg><use href="#arrow"/></svg></a></div>
+</main></div>
+<div class="wrap">
+<section class="section" id="why">
+<div class="eyebrow">On-device recognition</div><h2>Your words stay with you.</h2>
+<div class="features">
+<article><svg><use href="#lock"/></svg><h3>Private audio</h3><p>Murmur processes speech locally. Your voice and transcript stay in your browser.</p></article>
+<article><svg><use href="#brand"/></svg><h3>Live text</h3><p>Words appear as you speak. Murmur revises the latest phrase as it hears more context.</p></article>
+<article><svg><use href="#offline"/></svg><h3>Offline use</h3><p>The offline bundle includes the models and the engine. A local app can run both without internet access.</p></article>
+<article><svg><use href="#code"/></svg><h3>Open source</h3><p>The GPL covers the library and recognition engine. You can inspect the code, modify it and host it yourself.</p></article>
+</div></section>
+<section class="section" id="how">
+<div class="split"><div><div class="eyebrow">How it works</div><h2>Your browser runs the model.</h2><p>Murmur loads the speech model on first use. A worker runs the decoder with WebAssembly while the page stays responsive. Your browser can reuse the cached files next time.</p></div>
+<div class="flow"><span><svg><use href="#mic"/></svg>Audio</span><b>→</b><span><svg><use href="#chip"/></svg>WebAssembly</span><b>→</b><span><svg><use href="#text"/></svg>Text</span></div></div>
+<div class="uses">
+<article><h3>Editors</h3><p>A writer dictates a draft directly into a document. The editor keeps control of the text.</p></article>
+<article><h3>Voice notes</h3><p>A notes app turns a recording into searchable text. Batch mode processes the file and reports progress.</p></article>
+<article><h3>Field reports</h3><p>A field team fills out forms by voice. The local bundle keeps dictation available outside network coverage.</p></article>
+</div></section>
+<section class="section split" id="developers">
+<div><div class="eyebrow">For developers</div><h2>One script adds dictation.</h2>
+<p>Your app owns the interface. Murmur takes a microphone, an audio file, a media stream or raw samples and returns text and word timings.</p>
+<div class="links"><a class="btn primary" href="./help.html">API guide <svg><use href="#arrow"/></svg></a><a href="./playground/#embed">Integration tools ↗</a></div>
+</div>
+<div class="code"><div class="tools"><span>JavaScript · {{version}}</span><a href="https://syalia.com/murmur/{{version}}/murmur.js">murmur.js ↗</a></div>
+<pre><code><strong>const</strong> mic = Murmur.create({
+  mode: <em>"realtime"</em>
+})
+
+mic.on(<em>"update"</em>, ({ text }) => {
+  editor.value = text
+})
+
+startButton.onclick = () => mic.start()
+stopButton.onclick = () => mic.stop()</code></pre></div>
+</section>
+<section class="section split" id="downloads"><div><div class="eyebrow">Murmur 0.2.0</div><h2>Offline bundle</h2><p>The archive includes the script, workers, models, WebAssembly modules, guide and licenses.</p></div>
+<div><div class="links"><a class="btn" href="https://github.com/syalia-srl/murmur/releases/download/{{version}}/murmur-offline-{{version}}.zip">Offline ZIP · {{size}} MB ↓</a><a href="https://github.com/syalia-srl/murmur/releases/download/{{version}}/murmur-source-{{version}}.zip">Source ZIP ↓</a><a href="https://github.com/syalia-srl/murmur/releases/tag/{{version}}">Release notes ↗</a></div></div>
+</section>
+<section class="section split" id="faq"><div><div class="eyebrow">FAQ</div><h2>Common questions</h2></div>
+<div>
+<details><summary>Which languages does Murmur recognize?</summary><p>Murmur recognizes English and Spanish. Auto follows language changes during dictation. The language selector also lets you choose one language for the whole recording.</p></details>
+<details><summary>Where does my audio go?</summary><p>This demo processes your audio on your device. The hosting server supplies the code and models. It receives neither your audio nor your transcript.</p></details>
+<details><summary>Does the demo work offline?</summary><p>The hosted page needs a connection for its first load. The <a href="./help.html#offline">offline guide</a> explains how a local app can serve the complete package.</p></details>
+<details><summary>Can I use a phone?</summary><p>The browser needs WebAssembly and microphone support. Performance varies by device. The automated tests cover Chromium, Firefox and WebKit. Physical phone testing remains pending.</p></details>
+<details><summary>How accurate is the transcript?</summary><p>Noise, accents and unfamiliar words can affect recognition. You can edit the final text before copying it.</p></details>
+<details><summary>Which license covers the code?</summary><p>Murmur uses the <a href="https://github.com/syalia-srl/murmur/blob/{{version}}/LICENSE">GNU GPL version 3 or later</a>. The bundle includes notices for its dependencies.</p></details>
+</div></section>
+<footer><span>Murmur by <a href="https://syalia.com/">Syalia ↗</a></span><div class="links"><a href="#downloads">Downloads</a><a href="./help.html">Documentation</a><a href="https://github.com/syalia-srl/murmur">GitHub</a><a href="https://github.com/syalia-srl/murmur/blob/{{version}}/LICENSE">GPLv3+</a></div></footer>
+</div>
+<dialog id="codeDialog" aria-labelledby="modalName"><div class="tools"><span id="modalName">Live demo · JavaScript</span><button id="dismiss" aria-label="Close dialog">✕</button></div><pre id="codeText"></pre></dialog>
+<script id="runtime">
+const $ = id => document.getElementById(id)
+const sdkUrl = 'https://syalia.com/murmur/{{version}}/murmur.js'
+let current, loading, level = 0, lastLevel = 0, meterTime = 0
+let state = 'example', exampleLanguage = 'en', lastExample = 0
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+const examples = {
+  es: ['La reunión empieza ', 'a las nueve.'],
+  en: ['The meeting starts ', 'at nine.']
+}
+
+function example() {
+  const language = $('lang').value || exampleLanguage
+  const [sentence, end] = examples[language]
+  $('fixed').textContent = sentence
+  $('draft').textContent = end
+  if (!reduced.matches) $('transcript').animate([{opacity:0.25},{opacity:1}], {duration:420})
+  lastExample = performance.now()
+}
+
+function show(next, label, message) {
+  state = next
+  $('demo').dataset.state = next
+  $('state').textContent = label
+  const idle = ['example','error'].includes(next)
+  $('speak').hidden = $('upload').hidden = !idle
+  $('lang').disabled = !idle
+  $('lang').parentElement.hidden = !idle
+  $('finish').hidden = $('meter').hidden = next !== 'live'
+  $('abort').hidden = !['live','preparing','file','finishing','permission'].includes(next)
+  $('editor').hidden = $('copy').hidden = $('again').hidden = next !== 'done'
+  $('transcript').hidden = next === 'done'
+  $('hint').textContent = message
+  $('hint').className = next === 'error' ? 'error' :
+    ['preparing','file','finishing','permission'].includes(next) ? 'busy' : ''
+}
+
+function sdk() {
+  if (window.Murmur) return Promise.resolve()
+  if (!loading) loading = new Promise((resolve,reject) => {
+    const script = document.createElement('script')
+    script.src = sdkUrl
+    script.onload = () => resolve()
+    script.onerror = () => {
+      loading = null
+      script.remove()
+      reject(new Error('The SDK could not load.'))
+    }
+    document.head.append(script)
+  })
+  return loading
+}
+
+function clearTake() {
+  const old = current
+  current = null
+  level = lastLevel = 0
+  old?.mic?.destroy()
+}
+
+function reset() {
+  clearTake()
+  $('editor').value = ''
+  $('editor').style.height = ''
+  show('example', 'Example', 'The first session loads about 35 MB.')
+  example()
+}
+
+function fail(take, error) {
+  if (take !== current) return
+  const reason = {
+    PERMISSION_DENIED: 'Your browser blocked the microphone. An audio file also works.',
+    UNSUPPORTED_AUDIO: 'Your browser could not decode this file.',
+    NO_INPUT: 'The microphone stopped sending audio.',
+    UNSUPPORTED_RUNTIME: 'This browser lacks a required feature.',
+    INTEGRITY_FAILED: 'The model failed verification. Another attempt can refresh the download.',
+    ASSET_LOAD_FAILED: 'The model could not load. A connection is required on first use.'
+  }[error.code]
+  clearTake()
+  $('fixed').textContent = 'Murmur couldn’t finish this take.'
+  $('draft').textContent = ''
+  show('error','Retry',reason || 'The browser could not complete the request. You can try again.')
+}
+
+function complete(take, result) {
+  if (take !== current) return
+  clearTake()
+  if (!result.text.trim()) {
+    $('fixed').textContent = 'Murmur detected no speech.'
+    $('draft').textContent = ''
+    show('error','New take','You can try the microphone or another audio file.')
+    return
+  }
+  $('editor').value = result.text
+  show('done',result.complete ? 'Transcript' : 'Partial transcript',
+    result.complete ? 'You can edit your transcript here.' : 'The last words may be missing.')
+  $('editor').style.height = $('editor').scrollHeight + 8 + 'px'
+  $('editor').scrollTop = 0
+}
+
+async function begin(file) {
+  if (current) return
+  const take = current = {}
+  $('fixed').textContent = 'Murmur is preparing the model.'
+  $('draft').textContent = ''
+  show('preparing','Preparation','Your browser checks for cached files first.')
+  try {
+    await sdk()
+    if (take !== current) return
+    const language = $('lang').value
+    const mic = take.mic = Murmur.create({
+      mode: file ? 'batch' : 'realtime',
+      languages: language ? [language] : ['es','en']
+    })
+    mic.on('progress', ({cached}) => {
+      if (current !== take || state !== 'preparing') return
+      const msg = cached ? 'Your browser is reading a cached file.' : 'Your browser is downloading the engine and models.'
+      if ($('hint').textContent !== msg) $('hint').textContent = msg
+    })
+    mic.on('level', event => {
+      if (take !== current) return
+      lastLevel = Math.min(1, Math.sqrt(Math.max(0,event.level)) * 2.4)
+      meterTime = performance.now()
+    })
+    mic.on('update', snapshot => {
+      if (take !== current) return
+      if (snapshot.text) {
+        $('fixed').textContent = snapshot.confirmed + snapshot.refined
+        $('draft').textContent = snapshot.draft
+        $('transcript').scrollTop = $('transcript').scrollHeight
+      }
+      if (file && !snapshot.final && Number.isFinite(snapshot.progress))
+        $('hint').textContent = 'Murmur has processed ' + Math.floor(snapshot.progress * 100) + '% of the file.'
+      if (snapshot.final) queueMicrotask(() => complete(take,snapshot))
+    })
+    mic.on('error', error => {
+      if (take !== current) return
+      if (error.code === 'NO_INPUT' && state === 'live') finish()
+      else if (!(error.code === 'NO_INPUT' && state === 'finishing')) fail(take,error)
+    })
+    await mic.prepare()
+    if (take !== current) return
+    if (file) {
+      $('fixed').textContent = 'Murmur is transcribing your file.'
+      show('file','Audio file','Your browser processes the audio locally.')
+      complete(take, await mic.transcribe(file))
+    } else {
+      $('fixed').textContent = 'Your microphone is starting.'
+      show('permission','Microphone','The browser may ask for microphone access.')
+      await mic.start()
+      if (take !== current) return
+      $('fixed').textContent = ''
+      show('live','Listening','Your words appear here as you speak.')
+    }
+  } catch (error) { fail(take,error) }
+}
+
+async function finish() {
+  const take = current
+  if (!take || state !== 'live') return
+  show('finishing','Final review','Murmur is checking the last words.')
+  try { complete(take,await take.mic.stop()) }
+  catch (error) { fail(take,error) }
+}
+
+$('lang').onchange = () => {
+  $('choice').textContent = $('lang').selectedOptions[0].text
+  if (state === 'example') example()
+}
+$('speak').onclick = () => begin()
+$('upload').onclick = () => $('fileInput').click()
+$('fileInput').onchange = e => {
+  const file = e.target.files[0]
+  e.target.value = ''
+  if (file) begin(file)
+}
+$('finish').onclick = finish
+$('abort').onclick = $('again').onclick = reset
+$('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($('editor').value)
+    if (state === 'done') $('hint').textContent = 'Your transcript is on the clipboard.'
+  } catch {
+    if (state !== 'done') return
+    $('editor').select()
+    $('hint').textContent = 'The text is selected. You can copy it manually.'
+  }
+}
+window.addEventListener('pagehide',reset)
+</script>
+<script>
+$('source').onclick = () => {
+  $('codeText').textContent = $('runtime').textContent.trim()
+  $('codeDialog').showModal()
+}
+$('dismiss').onclick = () => $('codeDialog').close()
+const canvas = $('wave')
+const ctx = canvas.getContext('2d')
+const bars = Array.from({length:18}, () => $('meter').appendChild(document.createElement('i')))
+let w,h,paint,frame,last = -100,visible = true
+function size() {
+  const scale = Math.min(2,devicePixelRatio)
+  w = canvas.clientWidth
+  h = canvas.clientHeight
+  canvas.width = w * scale
+  canvas.height = h * scale
+  ctx.setTransform(scale,0,0,scale,0,0)
+  paint = ctx.createLinearGradient(0,0,w,0)
+  ;['#1ec4aa','#69ffd5','#50e8df','#4faaff','#8490ff'].forEach((color,i)=>paint.addColorStop(i/4,color))
+  draw(performance.now())
+}
+function draw(now) {
+  const t = reduced.matches ? 0 : now/2300
+  const mobile = w < 760
+  level += ((now-meterTime < 190 ? lastLevel : 0)-level)*0.28
+  if (state==='live') bars.forEach((bar,i) => {
+    bar.style.height = (3+17*level*(0.6+0.4*Math.cos(i*3+t*18)))+'px'
+  })
+  ctx.clearRect(0,0,w,h)
+  ctx.strokeStyle = paint
+  for (let j=0;j<52;j++) {
+    const v=j/51, a=v*2-1
+    ctx.beginPath()
+    for (let x=0;x<w+4;x+=3) {
+      const u=x/w
+      const wave = Math.sin(u*16+t*0.85+1.4*a) * .54 + Math.cos(u*25-t*.53+1.8*v)*.36 + Math.sin(u*8+t)*.36
+      const y = h*(mobile ? .205 : .49) + (mobile ? 41 : 105)*wave*(1+level*.53) + a*(mobile ? 10 : 41)*Math.cos(14*u+t*.5) + Math.sin(19*u+2*a+t*.68)*(mobile?10:29)
+      if(!x)ctx.moveTo(x,y)
+      else ctx.lineTo(x,y)
+    }
+    ctx.lineWidth=j%12===0?1.15:.74
+    ctx.globalAlpha=(j%12===0 ? .52 : .13)*(1-.45*Math.abs(a))
+    ctx.stroke()
+  }
+}
+function tick(now) {
+  if (!visible) return
+  if(now-last>=(state==='live'?35:66)) {
+    if(!reduced.matches||state==='live')draw(now)
+    if (!reduced.matches && state==='example' && !$('lang').value && now-lastExample>5400) {
+      exampleLanguage = exampleLanguage==='en'?'es':'en'
+      example()
+    }
+    last=now
+  }
+  frame=requestAnimationFrame(tick)
+}
+size()
+window.addEventListener('resize',size)
+new IntersectionObserver(([entry])=>{
+  visible=entry.isIntersecting
+  cancelAnimationFrame(frame)
+  if(visible)frame=requestAnimationFrame(tick)
+}).observe(canvas)
+</script></body></html>
