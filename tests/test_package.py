@@ -1,12 +1,28 @@
+import json
 import tempfile
 from pathlib import Path
 import unittest
 
 from scripts.check import select, SUITES
-from scripts.package import archive, manifest, verify, RUNTIME, ZIP
+from scripts.package import archive, manifest, verify, RUNTIME, ZIP, TAG
 
 
 class Checks(unittest.TestCase):
+    def test_distribution_license(self):
+        package = json.loads(Path('package.json').read_text())
+        locked = json.loads(Path('package-lock.json').read_text())['packages']['']
+        for manifest in (package, locked):
+            self.assertEqual('v' + manifest['version'], TAG)
+            self.assertEqual(manifest['license'], 'Apache-2.0')
+        license_text = Path('LICENSE').read_bytes()
+        self.assertIn(b'Apache License', license_text)
+        self.assertEqual(license_text, Path('engine/tinyasr/LICENSE').read_bytes())
+        for file in ('engine/build.sh', 'engine/worker.js'):
+            self.assertIn('SPDX-License-Identifier: Apache-2.0', Path(file).read_text())
+        guide = Path('help.html').read_text()
+        self.assertIn('Apache-2.0', guide)
+        self.assertIn(f'murmur-source-{TAG}.zip', guide)
+
     def test_map(self):
         self.assertEqual(select(['sdk/api.js']), {'sdk', 'site'})
         self.assertEqual(select(['engine/worker.js']), {'engine', 'sdk'})

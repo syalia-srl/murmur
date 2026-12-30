@@ -19,7 +19,7 @@ const defaults = {
   lang: "auto", mode: "realtime", budget: "3000", terms: "", replace: "", host: "local",
   scriptPath: "", models: "", wasm: "", workers: ""
 };
-const cdn = "https://syalia.com/murmur/v0.2.0/murmur.js";
+const cdn = "https://syalia.com/murmur/v0.3.0/murmur.js";
 const local = "./murmur/murmur.js";
 const literal = '</script><script>alert("á")</script>';
 
@@ -172,7 +172,7 @@ test("The private page and standalone guide need no external runtime or fonts", 
   checkPage(guide, []);
   assert.throws(() => checkPage(page.replace(local, cdn), [local]), assert.AssertionError);
   assert.throws(() => checkPage(guide.replace("data:font/", "https://example.org/"), []), assert.AssertionError);
-  assert.match(page, /href="\.\/murmur-offline-v0\.2\.0\.zip"/);
+  assert.match(page, /href="\.\/murmur-offline-v0\.3\.0\.zip"/);
   for (const m of page.matchAll(/href="\.\/help\.html#(\w+)"/g)) assert.ok(guide.includes(`id=${m[1]}>`));
   assert.doesNotMatch(guide, /getUserMedia\(/);
 });
@@ -180,22 +180,22 @@ test("The private page and standalone guide need no external runtime or fonts", 
 test("Staging binds the CDN, ZIP and digest to one archive", async t => {
   const dir = await mkdtemp(join(tmpdir(), "murmur-site-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  const zip = join(dir, "murmur-offline-v0.2.0.zip"), out = join(dir, "index.html");
+  const zip = join(dir, "murmur-offline-v0.3.0.zip"), out = join(dir, "index.html");
   await writeFile(zip, "");
   await assert.rejects(stage(zip, out, "private"), /empty/);
   await writeFile(zip, "abc");
   await stage(zip, out, "release");
   const release = await readFile(out, "utf8");
   assert.ok(release.includes(`<script src="${cdn}">`));
-  assert.ok(release.includes('href="https://github.com/syalia-srl/murmur/releases/download/v0.2.0/murmur-offline-v0.2.0.zip"'));
-  assert.ok(release.includes("v0.2.0 · 3 bytes · SHA-256 ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
-  const other = join(dir, "murmur-offline-v0.2.1.zip");
+  assert.ok(release.includes('href="https://github.com/syalia-srl/murmur/releases/download/v0.3.0/murmur-offline-v0.3.0.zip"'));
+  assert.ok(release.includes("v0.3.0 · 3 bytes · SHA-256 ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+  const other = join(dir, "murmur-offline-v0.3.1.zip");
   await writeFile(other, "abc");
   await stage(other, out, "private");
   const html = await readFile(out, "utf8");
-  assert.ok(html.includes('href="./murmur-offline-v0.2.1.zip"'));
+  assert.ok(html.includes('href="./murmur-offline-v0.3.1.zip"'));
   assert.ok(html.includes(`<script src="${local}">`));
-  assert.ok(html.includes(cdn.replace("0.2.0", "0.2.1")));
+  assert.ok(html.includes(cdn.replace("0.3.0", "0.3.1")));
 });
 
 // These narrow doubles exercise session transitions without loading media or a browser.

@@ -25,7 +25,7 @@ export async function stage(zip, destination, delivery) {
   const note = published ? "" : " · Private build. The CDN example targets the planned release.";
   let html = page
     .replace(/const cdnScript = ".*?";/, `const cdnScript = "${cdn}";`)
-    .replace('href="./murmur-offline-v0.2.0.zip"', `href="${download}"`)
+    .replace('href="./murmur-offline-v0.3.0.zip"', `href="${download}"`)
     .replace(/<small id=bundleInfo>.*?<\/small>/,
       `<small id=bundleInfo>${tag} · ${size} bytes · SHA-256 ${hash.digest("hex")}${note}</small>`);
   if (published) {

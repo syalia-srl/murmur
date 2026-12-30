@@ -1,11 +1,11 @@
 # Static playground
 
-Integration copies the root `index.html` and `help.html` beside `murmur/` and includes the same guide in the archive. Both pages embed their styles and fonts. The private playground reads only `./murmur/murmur.js` and its runtime assets. It links to the adjacent `murmur-offline-v0.2.0.zip`. Custom paths change exported HTML only.
+Integration copies the root `index.html` and `help.html` beside `murmur/` and includes the same guide in the archive. Both pages embed their styles and fonts. The private playground reads only `./murmur/murmur.js` and its runtime assets. It links to the adjacent `murmur-offline-v0.3.0.zip`. Custom paths change exported HTML only.
 
 After packaging, the following command writes the private page with the measured archive size and digest. The destination directory already contains the archive.
 
 ```bash
-node site/stage.mjs dist/murmur-offline-v0.2.0.zip dist/index.html private
+node site/stage.mjs dist/murmur-offline-v0.3.0.zip dist/index.html private
 ```
 
 The staging script derives the tag from the ZIP name, counts bytes and hashes the ZIP with SHA-256. It fills `#bundleInfo`, the `#bundle` URL and the generator’s `cdnScript`. The release job can replace the final argument with `release` after approval. That mode also changes the runtime script tag and the default hosting selection. It writes one local file and publishes nothing.
@@ -19,7 +19,7 @@ The generator lives in the inline script with ID `examples`. The source buttons 
 The Pages build writes the product page and the full playground to separate paths. The homepage loads the SDK only after the visitor chooses an input. The original `#try` and `#embed` bookmarks lead to the corresponding playground sections.
 
 ```bash
-node site/pages.mjs dist/murmur-offline-v0.2.0.zip dist/pages
+node site/pages.mjs dist/murmur-offline-v0.3.0.zip dist/pages
 ```
 
 The deployment copies `dist/pages/index.html` and `dist/pages/playground/index.html` to the Pages root and its `playground/` directory. The guide and versioned SDK stay at their existing paths. The command only writes local files.

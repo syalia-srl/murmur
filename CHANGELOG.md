@@ -1,5 +1,20 @@
 # Murmur release notes
 
+## 0.3.0
+
+Murmur now uses Apache-2.0 for its original code and the TinyASR engine at
+revision `c2e03f2`. Earlier releases retain their original licenses. The
+bundle preserves third-party notices for Silero VAD, Rust and the fonts.
+
+The browser worker compares Spanish and English streams over shared model
+weights. It retries an empty speech segment with trailing silence when
+neither language produces words. Realtime and Batch keep the 0.2.0 API.
+
+Continuous speech can still lose words during a language change. A pause
+between languages helps the decoder start a new phrase. The retry can
+consume most of the Realtime finish budget. Physical phone trials and
+representative human speech evaluations remain pending.
+
 ## 0.2.0
 
 Murmur replaces four recognition strategies with two modes. Realtime

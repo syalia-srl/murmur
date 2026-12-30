@@ -21,7 +21,7 @@ The build verifies compressed input and output and the WASM digests in
 wasm.sha256. It remaps absolute source paths and builds a single Cargo
 workspace with fat LTO. Both variants run on one thread and import only
 env.now. The compatible variant requires SIMD128. The fast variant also
-requires relaxed SIMD. The experimental build retains the top-level GPL for the SDK and worker.
+requires relaxed SIMD. The Apache License 2.0 covers the SDK and worker.
 The engine directory carries the Apache license of its pinned upstream source.
 
 ## Experimental recognition

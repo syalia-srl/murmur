@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import zipfile
 
-TAG = 'v0.3.0-experimental'
+TAG = 'v0.3.0'
 ZIP = f'murmur-offline-{TAG}.zip'
 SOURCE = f'murmur-source-{TAG}.zip'
 FONTS = ['inter-OFL.txt', 'spacegrotesk-OFL.txt', 'material-icons.txt']
