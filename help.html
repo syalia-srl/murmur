@@ -722,7 +722,7 @@ el("stop").onclick = async () =&gt; {
 <section id=demo><span class=eyebrow>02 / Playground</span><h2>A single recording makes comparisons easier.</h2>
 <p>The playground loads TinyASR and Silero VAD before it enables recording, file input or replay. The progress bar tracks the current file. Murmur checks the files against the release hashes and starts the recognizer before it reports readiness. The Retry button starts a fresh attempt after a failure.</p>
 <p>The Live demo code panel shows the library URL, the current recognizer options and the scripts that run this page. The Integration section generates separate HTML for your application. Each code panel offers a full-size view and copies plain text. Escape closes the expanded view.</p>
-<p>The input meter follows the live audio level. The file name identifies the last imported take. The Advanced settings panel groups the timing, search and vocabulary controls. The Diagnostics panel shows the reference passage, timings and update event.</p>
+<p>The input meter follows the live audio level. The file name identifies the last imported take. The Advanced settings panel groups the finish budget and vocabulary controls. The Diagnostics panel shows the reference passage, timings and update event.</p>
 <ol><li>The demo accepts a microphone recording or an audio file. A reference passage gives a meaningful error rate only when the speaker reads it verbatim.</li><li>The replay control feeds the same audio to the recognizer at speaking speed. Changing one setting between runs isolates its effect. A visible tab reduces timing distortion from browser throttling.</li><li>The results show the text at Stop alongside the final transcript, timing and correction coverage. A change to a name, number or negation can alter the meaning of an otherwise accurate sentence.</li><li>The Embed panel generates HTML for the selected input and settings. The microphone and file examples include their controls. The stream and PCM examples accept audio from your application.</li></ol>
 <p>The page keeps one recording in memory. A new recording, cancellation, Reset take or closing the page removes that audio. The audio player plays the original file or the browser’s microphone recording. Replay decodes it and sends mono samples to Murmur at speaking speed. A browser without MediaRecorder can still transcribe live audio.</p>
 <p>The editor follows the result until you type. Your edits survive later updates, new takes and resets. The “Use recognition result” button replaces the editor contents and resumes automatic updates. The diagnostics always use the recognizer’s text.</p>
@@ -738,7 +738,7 @@ const result = await mic.stop();</pre>
 <h3>File or Blob</h3>
 <pre data-lang=JavaScript>const note = await mic.transcribe(file);
 console.log(note.text, note.words);</pre>
-<p>Murmur accepts formats that the browser can decode. The device processes the file as fast as it can. The promise resolves when the transcript is ready. A call to <code>cancel()</code> interrupts a long note. File processing can use the full recording without a live finish deadline.</p>
+<p>Murmur accepts formats that the browser can decode. The device processes the file as fast as it can. The promise resolves when the transcript is ready. A call to <code>cancel()</code> interrupts a long note. Files use Batch by default. In Realtime the correction budget starts after the host feeds the file to the decoder.</p>
 <h3>Raw PCM</h3>
 <pre data-lang=JavaScript>const input = mic.stream({ sampleRate: 48000 });
 for await (const block of blocks) {
@@ -758,11 +758,12 @@ const final = await input.finish();</pre>
 <dl><dt>text</dt><dd>This field contains the exact concatenation <code>confirmed + refined + draft</code>. The editor displays it as plain text.</dd>
 <dt>confirmed</dt><dd>This prefix can only grow during the current session. Each later snapshot starts with the same characters.</dd>
 <dt>refined</dt><dd>The correction worker has reviewed this span. Additional context can still move its boundaries.</dd>
-<dt>draft</dt><dd>This field contains the newest words or word fragments. The decoder can revise or remove them. In Instant mode the refined span can stay empty.</dd>
+<dt>draft</dt><dd>This field contains the newest words or word fragments. The decoder can revise or remove them. Batch delivers confirmed phrases and keeps the draft empty.</dd>
 <dt>words</dt><dd>This array lists <code>{ text, start, end, state }</code> entries in speech order. Each word carries a state of <code>confirmed</code>, <code>refined</code> or <code>draft</code>. Its times count seconds from the first audio sample. Provisional times can change. The full text fields preserve spacing.</dd>
 <dt>sessionId and language</dt><dd>The session ID identifies one recording. The language field starts at <code>null</code> and carries the current language code once the detector has enough speech. The detector can revise its choice.</dd>
-<dt>final, complete and processedSeconds</dt><dd>The <code>final</code> flag means the transcript will no longer change. The <code>complete</code> flag means Murmur processed every sample. When the decoder misses the deadline, <code>processedSeconds</code> tells the application how much audio it processed. A final transcript can still contain mistakes.</dd>
-<dt>strategy and coverage</dt><dd>The strategy field reports which mode actually ran. Coverage ranges from 0 to 1 and measures the fraction of audio that received a correction pass. Murmur counts overlaps only once. Instant normally reports zero.</dd></dl>
+<dt>final, complete and processedSeconds</dt><dd>The <code>final</code> flag means the transcript will no longer change. The <code>complete</code> flag means Murmur processed every sample. When capture stops unexpectedly, <code>processedSeconds</code> tells the application how much audio it processed. A final transcript can still contain mistakes.</dd>
+<dt>mode and coverage</dt><dd>The mode field identifies Realtime or Batch. Coverage measures the fraction of audio that received a second pass in Realtime. Murmur counts overlaps once. Batch uses one context pass, so coverage stays at zero.</dd>
+<dt>progress and remainingMs</dt><dd>Batch updates report progress from 0 to 1. The estimate starts at null. Murmur estimates remaining milliseconds from elapsed time and the processed fraction. Silence, device load and sentence boundaries affect the estimate.</dd></dl>
 <h3>User edits take precedence.</h3><p>An editor can track the selection where dictation began and replace only the range that belongs to Murmur. When the user edits that range, the host can preserve the edit and display the next draft separately. The user decides when to send the message.</p>
 </section>
 <section id=life><span class=eyebrow>05 / Lifecycle</span><h2>Session lifecycle</h2>
@@ -785,30 +786,17 @@ mic.on("error", ({ code, message }) =&gt; {
 <p>The state event reports <code>idle</code>, <code>preparing</code>, <code>listening</code>, <code>processing</code>, <code>finishing</code> or <code>destroyed</code>. Progress reports bytes. The total can be null when the browser lacks a content length. Input levels range from 0 to 1. Errors during an asynchronous operation also reject its promise.</p>
 </section>
 <section id=options><span class=eyebrow>06 / Configuration</span><h2>Default settings</h2>
-<pre data-lang=JavaScript>const mic = Murmur.create({
-  languages: ["es", "en"],
-  recognition: {
-    strategy: "background",
-    segmentMs: 6000,
-    maxFinishMs: 1800,
-    beamSize: 1,
-    batchMs: 40
-  }
-});</pre>
-<dl><dt>languages</dt><dd>The two language codes enable automatic detection. A single code such as <code>["es"]</code> limits recognition to Spanish. A language change can affect provisional words. Automatic detection can still miss a technical term in another language.</dd>
-<dt>recognition.strategy</dt><dd>Murmur supports <code>instant</code>, <code>background</code>, <code>polish</code> and <code>periodic</code>. The next section explains how each mode affects the delay.</dd>
-<dt>segmentMs</dt><dd>Background targets segments of 3000 to 10000 ms. The worker favors cuts at pauses and includes context on both sides.</dd>
-<dt>maxFinishMs</dt><dd>This option limits how long Background waits after Stop. The demo offers 600 to 1900 ms. Browser scheduling can delay a callback. Applications that need every sample can check <code>complete</code> before accepting the transcript.</dd>
-<dt>intervalMs</dt><dd>Periodic waits at least this long between corrections. The default is 2560 ms. The demo offers 320 to 8000 ms in steps of 320. A slower device can extend the interval.</dd>
-<dt>beamSize</dt><dd>Correction passes support search widths of 1, 2 and 4. A wider search explores more candidates and takes more computation. Instant skips this setting.</dd>
-<dt>batchMs</dt><dd>The worker accepts batches of 40 to 320 ms in increments of 40. Smaller batches deliver samples sooner. The model still advances in 320 ms steps.</dd>
+<pre data-lang=JavaScript>const automatic = Murmur.create();
+const live = Murmur.create({ mode: "realtime", finishBudgetMs: 2000 });
+const file = Murmur.create({ mode: "batch", languages: ["es"] });</pre>
+<dl><dt>mode</dt><dd>Microphones, borrowed streams and PCM use <code>realtime</code> by default. Files use <code>batch</code>. An explicit mode applies to all inputs. The playground follows these defaults until you select a mode or change the budget.</dd>
+<dt>finishBudgetMs</dt><dd>An explicit <code>realtime</code> mode accepts an integer from 0 to 3000 milliseconds. Realtime defaults to 3000. Zero skips the wait for extra corrections. Batch rejects this setting. The SDK rejects the older recognition object.</dd>
+<dt>languages</dt><dd>The default list contains Spanish and English. A single code such as <code>["es"]</code> limits recognition to Spanish. The code <code>en</code> selects English.</dd>
 <dt>assets and vocabulary</dt><dd>These optional objects control resource locations and technical vocabulary. Murmur reports incompatible settings with <code>INVALID_OPTIONS</code>. A new configuration takes effect when the application creates a new instance.</dd></dl>
 </section>
-<section id=tune><span class=eyebrow>07 / Tuning</span><h2>How the four modes affect latency</h2>
-<dl><dt>Instant</dt><dd>The decoder processes speech continuously and finishes the last words at Stop. Instant skips the correction pass, so it needs only one recognition worker.</dd>
-<dt>Background</dt><dd>A second worker reviews overlapping segments while the first worker continues to transcribe. Murmur keeps the remaining draft when the budget expires and ignores late changes. If the device lacks resources for two workers, Murmur falls back to Instant and reports that choice.</dd>
-<dt>Polish</dt><dd>Murmur reviews the whole recording after Stop. This pass can improve earlier words with context from later speech. A long recording can take many seconds to finish.</dd>
-<dt>Periodic</dt><dd>The decoder revisits the unfinished sentence while the user speaks. Shorter intervals produce earlier corrections but can delay new words. Longer intervals give the decoder more time to catch up.</dd></dl>
+<section id=tune><span class=eyebrow>07 / Tuning</span><h2>How the two modes affect latency</h2>
+<dl><dt>Realtime</dt><dd>Murmur displays a draft during speech. A helper reviews earlier phrases when the live decoder keeps up. Stop starts the correction budget. Murmur finishes decoding all captured samples even when this takes longer than the budget. The helper prioritizes the last pending phrase and ignores late replies. Browser scheduling can delay delivery.</dd>
+<dt>Batch</dt><dd>Murmur transcribes a file directly with context. For microphones and PCM, the browser holds encrypted audio locally until Stop or finish. The worker processes overlapping windows, publishes stable text and reports progress. Batch has no finish deadline.</dd></dl>
 <p>The first text delay includes initial silence. The live clock starts at capture and the replay clock starts after decoding and preparation. File transcription runs without a live clock or Stop button. The maximum gap measures the longest pause between visible changes, including the time from the last change to Stop. The finish delay measures how long the user waits after Stop. The live compute ratio divides worker processing time during capture by audio duration. A ratio above 1 indicates that the decoder fell behind.</p>
 <p>Word error rate divides the total number of substitutions, insertions and deletions by the reference word count. The playground compares lowercase words and numbers and ignores punctuation. It can exceed 100% when the speaker says substantially more than the prompt. For spontaneous speech, playback lets the listener check the transcript against the recording.</p>
 </section>
@@ -824,9 +812,9 @@ mic.on("error", ({ code, message }) =&gt; {
 </section>
 <section id=offline><span class=eyebrow>09 / Distribution</span><h2>CDN and offline installations</h2>
 <h3>The offline ZIP includes the runtime and models.</h3>
-<p>The <b>Offline bundle (.zip)</b> button beside the clipboard button opens the matching release asset on GitHub. A private build links to a local copy of the archive instead. The ZIP name follows the pattern <code>murmur-offline-v&lt;version&gt;.zip</code>. The automatic source archives on GitHub contain the repository source and do not replace this bundle.</p>
+<p>The 0.2.0 preview uses the hosted SDK. The release will include an offline bundle on GitHub.</p>
 <p>The published release lists the ZIP size and SHA-256 digest. The extracted directory has the following layout.</p>
-<p>Murmur uses the GNU GPL version 3 or later. The <a href="https://github.com/syalia-srl/murmur/releases/download/v0.1.0/murmur-source-v0.1.0.zip">matching source archive</a> includes the engine, workers, models and build instructions. The offline archive includes the license and third-party notices.</p>
+<p>Murmur uses the GNU GPL version 3 or later. The <a href="./preview-fd2548f/source-fd2548f.zip">matching source archive</a> includes the engine, workers, models and build instructions. The offline archive includes the license and third-party notices.</p>
 <pre data-layout>murmur/
   LICENSE
   murmur.js
@@ -836,7 +824,7 @@ mic.on("error", ({ code, message }) =&gt; {
   help.html
   SHA256SUMS
   licenses/</pre>
-<p>When the host page and the <code>murmur/</code> folder share a parent directory, the self-hosted example loads <code>./murmur/murmur.js</code>. The library locates its other files relative to the script. The application stores vocabulary and recognition settings in its own code. The same ZIP works across configurations. Polish encrypts temporary audio chunks in IndexedDB with an in-memory key for each take. Closing the take or leaving the page discards the key and requests deletion of that database. A crash can leave encrypted chunks without their key.</p>
+<p>When the host page and the <code>murmur/</code> folder share a parent directory, the self-hosted example loads <code>./murmur/murmur.js</code>. The library locates its other files relative to the script. The application stores vocabulary and recognition settings in its own code. The same ZIP works across configurations. Batch capture encrypts temporary audio chunks in IndexedDB with an in-memory key for each take. Closing the take or leaving the page discards the key and requests deletion of that database. A crash can leave encrypted chunks without their key.</p>
 <h3>Asset paths</h3>
 <p>The local playground loads the bundled script. The published playground uses the same pinned CDN script as its default CDN example. By default, Murmur resolves other resources relative to that URL. The runtime and model files belong to the same release. The library requires no account or API key.</p>
 <pre data-lang=HTML>&lt;script src="/voice/murmur.js"&gt;&lt;/script&gt;
@@ -860,7 +848,7 @@ const mic = Murmur.create({
 <dt>INTEGRITY_FAILED</dt><dd>The downloaded file differs from the release manifest. The matching artifact restores consistency without disabling verification.</dd>
 <dt>UNSUPPORTED_RUNTIME</dt><dd>Murmur needs WebAssembly and workers. Microphone capture also needs AudioWorklet. An embedded WebView may require permission from its native host.</dd>
 <dt>BUSY or DESTROYED</dt><dd>An active session keeps the instance busy until it finishes or the caller cancels it. When the application destroys an instance, the next recording needs a new one.</dd>
-<dt>Missing final words</dt><dd>A false <code>complete</code> flag and a processed duration shorter than the recording indicate that the worker ran out of time. The application can offer an Instant replay of the original audio before the user sends the text.</dd>
+<dt>Missing final words</dt><dd>A false <code>complete</code> flag indicates incomplete capture or decoding. A complete transcript can still miss a word. Batch can revisit the original recording with context.</dd>
 <dt>Incorrect language or names</dt><dd>A comparison with one fixed language helps isolate detection errors. Vocabulary hints can improve recognition of names. A second recording with unrelated sentences reveals unwanted substitutions.</dd></dl>
 <p>A useful bug report includes the release version, browser, operating system, settings, error code and timings. Private transcripts and recordings require the speaker’s permission before anyone shares them.</p></section>
 </article></div>
@@ -948,4 +936,4 @@ document.querySelectorAll('nav a,.rail a').forEach(a=>a.onclick=()=>{find.value=
 filter()
 </script>
 </main>
-<footer>Murmur &nbsp; / &nbsp; Browser dictation &nbsp; · &nbsp; v0.1.0 &nbsp; · &nbsp; GPLv3 or later</footer></body></html>
+<footer>Murmur &nbsp; / &nbsp; Browser dictation &nbsp; · &nbsp; v0.2.0 preview &nbsp; · &nbsp; GPLv3 or later</footer></body></html>
