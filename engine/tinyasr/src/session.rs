@@ -1,4 +1,4 @@
-// Murmur contributors modified this file on 2026-12-29. The engine notices describe the changes.
+// Murmur contributors modified this file on 2026-12-30. The engine notices describe the changes.
 //! Live recognition: the logic of the web demo's worker (asr/tinyzipf/web/demo_template.html).
 //!
 //! One streaming pass (320 ms chunks) over all the audio gives the live text; the "open" region (after the last
@@ -41,6 +41,23 @@ fn live_scores(a: &[Token], b: &[Token]) -> (f32, f32) {
     let first = latest.saturating_sub((2 * SR / FR) as u32);
     let score = |ts: &[Token]| confidence(&ts[ts.partition_point(|t| t.frame < first)..]);
     (score(a), score(b))
+}
+
+// A returning stream can replace only the part it heard. When it first
+// speaks after a pause, earlier words outside the provisional span stay too.
+fn align_replay(live: &[Token], replay: &mut Vec<Token>, pieces: &[String], base: u32, now: i64) {
+    let Some(first) = live.first() else { return };
+    let starts_word = |t: &Token| pieces.get(t.id as usize).is_some_and(|p| p.starts_with('▁'));
+    let old = ((now - 3 * SR).max(0) / FR) as u32;
+    let boundary = base.max(replay.first().map_or(old, |t| old.min(t.frame)));
+    let mut keep = live.partition_point(|t| t.frame < boundary);
+    // A word that straddles the boundary belongs to its original decoder.
+    if keep > 0 {
+        while keep < live.len() && !starts_word(&live[keep]) { keep += 1; }
+    }
+    let from = if keep == 0 { first.frame } else { live[keep - 1].frame + 1 };
+    let skip = replay.iter().position(|t| t.frame >= from && starts_word(t)).unwrap_or(replay.len());
+    replay.splice(..skip, live[..keep].iter().copied());
 }
 
 #[derive(Default)]
@@ -609,8 +626,7 @@ impl<'m> Session<'m> {
                 tokens.extend(out);
                 self.replay_pos = (end < self.pos).then_some(end);
                 if self.replay_pos.is_none() {
-                    let first = self.stoks.first().map_or(0, |t| t.frame);
-                    tokens.retain(|t| t.frame >= first);
+                    align_replay(&self.stoks, tokens, &self.m.asr.pieces, *base, self.pos);
                     changed = true;
                 }
             } else {
@@ -857,6 +873,20 @@ pub(crate) fn close(w: &str, finished: bool, lang: &crate::model::LangInfo) -> S
 mod tests {
     use super::*;
     use crate::model::LangInfo;
+
+    #[test]
+    fn replay_keeps_whole_words_before_the_shared_audio() {
+        let pieces = ["▁ear", "ly", "▁later", "▁new"].map(String::from);
+        let token = |id, frame| Token { id, frame, logp: -0.2 };
+        let live = [token(0, 40), token(1, 44), token(2, 60)];
+        let mut replay = vec![token(1, 43), token(3, 60)];
+        align_replay(&live, &mut replay, &pieces, 42, 4 * SR);
+        assert_eq!(replay.iter().map(|t| t.id).collect::<Vec<_>>(), [0, 1, 3]);
+        let mut overlap = vec![token(2, 20), token(3, 40)];
+        align_replay(&live, &mut overlap, &pieces, 20, 4 * SR);
+        assert_eq!(overlap.len(), 1);
+        assert_eq!(overlap[0].id, 3);
+    }
 
     #[test]
     fn auto_compares_recent_tokens_on_the_same_clock() {
