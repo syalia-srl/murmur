@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Local dictation comparison</title>
+<style>
+body{max-width:48rem;margin:auto;padding:1.2rem;background:#11100e;color:#e8e4da;font:17px/1.6 system-ui}
+h1,h2{line-height:1.2}h2{margin-top:2rem;color:#e0a872}code,pre{font:14px/1.6 monospace;overflow-wrap:anywhere;white-space:pre-wrap}
+pre,li{background:#211f1a;padding:.7rem;border-radius:.4rem}li{margin-bottom:.4rem}ol{padding-left:1.5rem}
+</style>
+<h1>Local dictation comparison</h1>
+<p>Each engine receives identical mono PCM at 16 kHz. Chromium runs the published Murmur SDK, the candidate SDK and the pinned Aegis dictation client with two Whistle workers. The test uses no vocabulary hints. The synthetic and human sets have separate scores.</p>
+<h2>Sources and preparation</h2>
+<p>The operator runs these commands from the Murmur worktree with Node, Playwright Chromium, Git, the GitHub CLI, curl, Python 3, FFmpeg with Flite and espeak-ng. The asset step downloads the public 0.2.0 archive and the Whistle files pinned by Aegis. It reads a local Aegis repository at revision b6277ff. The candidate comes from a verified local build under dist/murmur. The operator uses a new private directory outside any repository, retains the printed digest and keeps the seven holdout cases sealed until all builds are fixed. Only smoke is for development.</p>
+<pre># Stage the two baselines and freeze a synthetic set
+umask 077
+D=$(mktemp -d)
+npm ci --ignore-scripts
+npx playwright install chromium
+python3 tests/evaluation.py "$D" --assets "$AEGIS_REPO"
+python3 tests/evaluation.py "$D" --synthetic
+sha256sum "$D/synthetic/cases.json"</pre>
+<p>The synthetic source uses Flite rms and espeak-ng es-la at 165 words per minute. The initial evaluation froze SHA-256 <code>2c3800faaed26a6a0b7caafd51bea2baa80e09271834b5b746f13ce23702cd53</code>. Different synthesizer versions can change the bytes. A new digest defines a separate cohort. Earlier development clips never enter this set.</p>
+<h2>Optional human recordings</h2>
+<p>Each adult volunteer explicitly agrees to local speech evaluation and a retention period before recording. The operator stores that agreement separately, records one speaker per directory on the same microphone, and deletes the raw and derived data at the agreed deadline. A participant can withdraw. The operator excludes any file with third-party speech, identifying details or an unscripted deviation. The prompts contain no private content. Cuban Spanish and fluent English speakers read naturally. The operator records the accent group, device and environment locally without names.</p>
+<p>The recorder saves one WAV per line with the name shown. A vertical bar marks a short pause of about 0.8 seconds. The final mixed prompt has no deliberate pause. The speaker reads only the text. A second listener checks each recording against the reference before the operator freezes the set.</p>
+<ol>
+<li><code>smoke.wav</code> · Open the blue folder.</li>
+<li><code>spanish.wav</code> · <span lang="es">La biblioteca abre mañana por la tarde.</span></li>
+<li><code>english.wav</code> · Please move the green notebook to the desk.</li>
+<li><code>technical.wav</code> · <span lang="es">El servicio de Docker guarda los datos en Python.</span></li>
+<li><code>switch1.wav</code> · <span lang="es">La pantalla ya funciona.</span> | Send the report before lunch.</li>
+<li><code>switch2.wav</code> · We can try again. | <span lang="es">Vamos a revisar los archivos.</span></li>
+<li><code>switch3.wav</code> · <span lang="es">El equipo está listo.</span> Check the logs now. <span lang="es">Después cerramos la sesión.</span></li>
+<li><code>quiet.wav</code> · The microphone captures two seconds of room tone.</li>
+</ol>
+<pre># Freeze a separate consented set
+python3 tests/evaluation.py "$D" --consented-recordings "$PRIVATE_WAV_DIR"
+sha256sum "$D/human/cases.json"</pre>
+<h2>Measurement</h2>
+<p>The operator sets CORPUS to synthetic or human and DIGEST to the recorded hash. No private WAV, PCM, transcript or individual result enters Git or a remote service. The browser receives local bytes through intercepted requests. The operator runs the human comparison on an offline machine. The runner prints only metrics and identifiers. The operator records versions, hardware and the order of the engines. For performance claims the operator rotates the engine order over three runs on an idle device.</p>
+<pre># Run each engine against the frozen set
+set -e
+for speed in paced fast; do
+  for engine in release whistle candidate; do
+    node tests/evaluation.mjs "$D" "$CORPUS" "$DIGEST" "$engine" holdout "$speed" &gt; "$D/$CORPUS-$engine-$speed.jsonl"
+  done
+done
+wc -l "$D"/"$CORPUS"-*.jsonl</pre>
+<p>The paced run feeds 40 ms blocks on the audio clock. It measures the first visible text, the time after the last push and the delay past nominal audio duration. The fast run feeds blocks as quickly as the API allows. Its real-time factor divides elapsed time by audio duration and includes finalization. Preparation is separate and occurs once per engine. Linux RSS deltas sum Chromium process snapshots after each take relative to the empty page. Shared pages can count twice. These snapshots include caches and omit any transient peak.</p>
+<p>Each group reports total edit distance divided by total reference words, term recall, inserted terms and any text during silence. An optimal word alignment counts deletions among the first three words after each switch. Ties prefer a diagonal match or substitution. These counts flag possible onset loss and cannot prove that audio was dropped. A local listener checks flagged cases. A missing result or incomplete take counts as a failure. The seven cases are a small qualification set. A future change requires a fresh holdout if its author tunes against these results.</p>
+</html>
