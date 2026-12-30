@@ -97,8 +97,10 @@ if (dir) for (const variant of ['base3', 'fast3']) {
           return [...batch.committed, ...flush.committed].map(w => w.text).join(' ')
         }
         const baseline = words.map(w => w.text).join(' ')
-        assert.match(baseline, /two bid windows/)
-        assert.match(await run(['red', 'big']), /two big windows/)
+        // The Apache decoder already hears "big" here. A competing hint
+        // must change the output and disappear on the next take.
+        assert.match(baseline, /two big windows/)
+        assert.match(await run(['bid']), /two bid windows/)
         assert.equal(await run([]), baseline)
       }
       const strategy = lang === 'es' ? 'periodic' : 'background'
@@ -175,7 +177,7 @@ if (dir) for (const variant of ['base3', 'fast3']) {
 }
 
 if (dir) for (const variant of ['base3', 'fast3']) {
-  test(variant + ' preserves words before the replay window when Auto switches languages.', async () => {
+  test(variant + ' preserves the previous phrase when Auto switches languages.', async () => {
     const request = client(dir + '/workers/worker.js')
     const ready = await request('init', { sessionId: '', wasm: read(dir + '/wasm/' + variant + '.wasm'),
       model: gunzipSync(read(dir + '/models/en-es-it-pt.tzf.gz')),

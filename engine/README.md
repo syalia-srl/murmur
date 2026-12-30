@@ -21,8 +21,26 @@ The build verifies compressed input and output and the WASM digests in
 wasm.sha256. It remaps absolute source paths and builds a single Cargo
 workspace with fat LTO. Both variants run on one thread and import only
 env.now. The compatible variant requires SIMD128. The fast variant also
-requires relaxed SIMD. Two independent directories produced identical
-staged trees, including the Rust notices. The build copies real files.
+requires relaxed SIMD. The experimental build retains the top-level GPL for the SDK and worker.
+The engine directory carries the Apache license of its pinned upstream source.
+
+## Experimental recognition
+
+The worker opens one stream per requested language over shared model weights.
+Each stream returns timed words and mean token log probability. The worker
+keeps the stronger stream after repeated evidence. It opens both again at
+a phrase boundary (600 ms below the energy threshold or a 20-second limit).
+This design bounds decoder history. A switch within continuous speech can
+remain undetected until the next boundary. A quiet microphone can cause
+early cuts. These are experimental trade-offs that require human trials.
+
+Batch and correction windows use the chunked file API and the Silero detector.
+The worker compares mean word scores for each phrase. A stable live language
+breaks ties, and explicit vocabulary enables context scoring. The SDK still
+owns confirmed text, replacement rules, cancellation and the finish budget.
+The local comparison procedure lives in tests/evaluation.html. The development
+prototype lost greeting words in mixed audio. That regression remains open
+until independent human trials establish whether the new engine preserves them.
 
 ## Provenance
 
@@ -42,6 +60,6 @@ commands download them and verify their hashes.
 ```bash
 # The model inventory names two compressed files.
 mkdir -p models && while read -r hash file; do
-    curl -fsSL "https://raw.githubusercontent.com/dkaraush/tinyasr/70dc7786290e6481693242ab9f296b6e446576e1/models/$file" -o "models/$file" || exit 1
+    curl -fsSL "https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/models/$file" -o "models/$file" || exit 1
 done < engine/models.sha256 && (cd models && sha256sum -c ../engine/models.sha256)
 ```

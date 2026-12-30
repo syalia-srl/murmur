@@ -5,7 +5,7 @@ import { basename } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export async function stage(zip, destination, delivery) {
-  const match = /^murmur-offline-(v\d+\.\d+\.\d+)\.zip$/.exec(basename(zip));
+  const match = /^murmur-offline-(v\d+\.\d+\.\d+(?:-experimental)?)\.zip$/.exec(basename(zip));
   if (!match || !["private", "release"].includes(delivery))
     throw new Error("The page requires a versioned offline ZIP and private or release delivery.");
   const tag = match[1];
