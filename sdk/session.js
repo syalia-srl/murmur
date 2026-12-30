@@ -148,7 +148,10 @@ class Session {
   accept(result) {
     this.transcript.live(result)
     this.liveMs += result.ms
+    if (result.language !== this.language) this.stableAt = undefined
+    if (result.stable) this.stableAt = this.processed
     this.language = result.language
+    this.preferred = result.stable ? result.language : null
     this.update()
   }
 
@@ -189,9 +192,19 @@ class Session {
     if (left <= 0) return this.job
     // A busy helper can finish its earlier window while the drained live worker
     // reviews the tail. A late reply cannot overwrite the newer suffix.
+    // Earlier corrections still compare both languages. Only the closing
+    // window can use a stable live decision if recent context agrees.
+    // A probe suspends the live lock. A recent matching bilingual review
+    // can still support it until a language change or one segment elapses.
+    const recent = this.stableAt !== undefined && this.processed - this.stableAt <= SEGMENT &&
+      this.processed - this.transcript.reviewEnd <= 2 * SEGMENT
+    const preferred = this.reviewLanguage && this.reviewLanguage !== this.language ? null :
+      this.preferred || (recent && this.reviewLanguage === this.language ? this.language : null)
     let size = SEGMENT
     if (this.cost) {
-      const affordable = Math.floor((remaining - 30) / this.cost)
+      // One language runs one encoder instead of two. Allow for shared work.
+      const cost = preferred ? this.cost * 0.6 : this.cost
+      const affordable = Math.floor((remaining - 30) / cost)
       if (affordable < left + Math.min(this.cursor, BEFORE)) {
         size = Math.min(size, affordable - BEFORE)
         if (size < RATE) return this.job
@@ -202,7 +215,7 @@ class Session {
     const worker = this.job ? this.live : this.helper
     this.reviewing = true
     try {
-      await this.correct(worker, start, this.processed, offset, this.slice(offset, this.processed))
+      await this.correct(worker, start, this.processed, offset, this.slice(offset, this.processed), preferred)
     } catch {
       if (!this.closed) this.fallback()
     } finally {
@@ -210,14 +223,32 @@ class Session {
     }
   }
 
-  async correct(worker, start, end, offset, pcm) {
+  async correct(worker, start, end, offset, pcm, preferred) {
     const length = pcm.length
-    const result = await worker.request('correct', this.id, { pcm, beamSize: 1 }, offset, offset + length)
+    const auto = this.owner.settings.languages.length === 2
+    const retry = auto && !preferred && this.preferred
+    const request = (audio, language) => worker.request('correct', this.id,
+      { pcm: audio, beamSize: 1, preferred: language }, offset, offset + length)
+    // The channel transfers its input buffer. Only a possible retry needs a copy.
+    const result = await request(retry ? pcm.slice() : pcm, preferred)
     if (this.closed || performance.now() >= this.deadline || start < this.transcript.reviewEnd) return
     const cost = result.ms / length
     this.cost = this.cost ? 0.7 * this.cost + 0.3 * cost : cost
-    this.transcript.correct(start, end, result.words)
-    this.update()
+    const closingAuto = this.flushed && end === this.processed && auto
+    const apply = r => {
+      const accepted = this.transcript.correct(start, end, r.words, closingAuto)
+      if (accepted && r.language) this.reviewLanguage = r.language
+      this.update()
+      return accepted
+    }
+    if (apply(result) || !retry || this.closed || this.preferred !== retry) return
+    // A live retry must fit before the next window. Stop keeps its original deadline.
+    const remaining = this.final ? this.deadline - performance.now() :
+      Math.min(SEGMENT * 1000 / RATE - result.ms, (end + SEGMENT + AFTER - this.samples) * 1000 / RATE)
+    if (remaining < result.ms * 0.6 + 30) return
+    const second = await request(pcm, retry)
+    if (this.closed || performance.now() >= this.deadline || this.transcript.reviewEnd !== end) return
+    apply(second)
   }
 
   async batch() {

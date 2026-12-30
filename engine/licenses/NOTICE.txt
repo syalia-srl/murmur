@@ -36,6 +36,9 @@ dependencies. Rust.html lists the standard library contributors, licenses
 and bundled dependencies. The worker uses browser APIs without an external
 runtime or ONNX library.
 
+Murmur contributors added adaptive bilingual streaming and a language
+stability query to the session and C interface on 2026-12-29.
+
 Murmur contributors also adjusted the Periodic buffer cut and replaced
 machine-specific optional test paths on 2026-12-27. The project distributes
 Murmur source code under GNU GPL version 3 or later without warranty.

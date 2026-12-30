@@ -65,8 +65,9 @@ function timed(words, offset, limit) {
   }))
 }
 
-function correct({ pcm, start, end, beamSize, pieces, sessionId, revision }) {
-  return withBytes(pcm, p => withBytes(languages, q => {
+function correct({ pcm, start, end, beamSize, pieces, sessionId, revision, preferred }) {
+  const codes = preferred ? encoder.encode(preferred + '\0') : languages
+  return withBytes(pcm, p => withBytes(codes, q => {
     const file = wasm.tinyasr_file_new(model, p, pcm.length, q, beamSize)
     if (!file) throw Error('TinyASR could not open the correction window.')
     try {
@@ -108,6 +109,7 @@ function live({ type, pcm, end }) {
   if (committed.length || open.length || tail.length) {
     language = stringAt(wasm.tinyasr_session_lang(session))
   }
+  const stable = wasm.murmur_language_stable(session)
   if (finish) {
     committed.push(...open, ...tail)
     open = []
@@ -115,7 +117,7 @@ function live({ type, pcm, end }) {
     wasm.tinyasr_session_free(session)
     session = 0
   }
-  return { type: 'result', committed, open, tail, language, reviewed }
+  return { type: 'result', committed, open, tail, language, stable, reviewed }
 }
 
 async function handle(data) {

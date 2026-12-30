@@ -1,4 +1,4 @@
-// Murmur contributors modified this file on 2026-12-27. The engine notices describe the changes.
+// Murmur contributors modified this file on 2026-12-30. The engine notices describe the changes.
 //! Live recognition: the logic of the web demo's worker (asr/tinyzipf/web/demo_template.html).
 //!
 //! One streaming pass (320 ms chunks) over all the audio gives the live text; the "open" region (after the last
@@ -25,6 +25,73 @@ use crate::{Event, Models, Options, Word, allowed};
 pub(crate) const SR: i64 = 16000;
 /// 40 ms frames: the unit of all cuts and of the VAD flags.
 pub(crate) const FR: i64 = 640;
+// The challenger replays the provisional three seconds plus encoder context.
+// A whole number of 320 ms chunks preserves the 40 ms token clock.
+const REPLAY: i64 = 12 * 8 * FR;
+
+fn confidence(ts: &[Token]) -> f32 {
+    if ts.is_empty() { return f32::NEG_INFINITY; }
+    ts.iter().map(|t| t.logp).sum::<f32>() / ts.len() as f32
+}
+
+// Silence cannot change the comparison. Both streams use the same two
+// seconds of token history, measured from the newest emitted token.
+fn live_scores(a: &[Token], b: &[Token]) -> (f32, f32) {
+    let latest = a.last().into_iter().chain(b.last()).map(|t| t.frame).max().unwrap_or(0);
+    let first = latest.saturating_sub((2 * SR / FR) as u32);
+    let score = |ts: &[Token]| confidence(&ts[ts.partition_point(|t| t.frame < first)..]);
+    (score(a), score(b))
+}
+
+// A returning stream can replace only the part it heard. When it first
+// speaks after a pause, earlier words outside the provisional span stay too.
+fn align_replay(live: &[Token], replay: &mut Vec<Token>, pieces: &[String], base: u32, now: i64) {
+    let Some(first) = live.first() else { return };
+    let starts_word = |t: &Token| pieces.get(t.id as usize).is_some_and(|p| p.starts_with('▁'));
+    let old = ((now - 3 * SR).max(0) / FR) as u32;
+    let boundary = base.max(replay.first().map_or(old, |t| old.min(t.frame)));
+    let mut keep = live.partition_point(|t| t.frame < boundary);
+    // A word that straddles the boundary belongs to its original decoder.
+    if keep > 0 {
+        while keep < live.len() && !starts_word(&live[keep]) { keep += 1; }
+    }
+    let from = if keep == 0 { first.frame } else { live[keep - 1].frame + 1 };
+    let skip = replay.iter().position(|t| t.frame >= from && starts_word(t)).unwrap_or(replay.len());
+    replay.splice(..skip, live[..keep].iter().copied());
+}
+
+#[derive(Default)]
+struct AutoGate {
+    wins: u8,
+    locked_at: Option<i64>,
+}
+
+impl AutoGate {
+    fn compare(&mut self, pos: i64, tokens: usize, best: f32, other: f32, swapped: bool) {
+        if swapped || tokens < 6 || best < -0.5 || best - other < 0.06 {
+            self.wins = 0;
+        } else {
+            self.wins += 1;
+            if self.wins >= 3 && pos >= 2 * SR {
+                self.locked_at = Some(pos);
+                self.wins = 0;
+            }
+        }
+    }
+
+    fn reopen(&mut self, pos: i64, tokens: &[Token]) -> bool {
+        let Some(since) = self.locked_at else { return false };
+        let recent = &tokens[tokens.len().saturating_sub(5)..];
+        let last = recent.last().map_or(since, |t| i64::from(t.frame) * FR);
+        let uncertain = recent.len() >= 3 && confidence(recent) < -0.55;
+        if uncertain || pos - last > 3 * SR / 2 || pos - since >= 6 * SR {
+            self.locked_at = None;
+            return true;
+        }
+        false
+    }
+}
+
 /// Left context of every re-decode.
 const CTX: i64 = 4 * SR;
 /// Frames of quiet that count as a pause (0.32 s).
@@ -50,7 +117,10 @@ pub struct Session<'m> {
     langs: Vec<usize>, // places among the model's languages
     lang: usize,
     stream: crate::model::Stream<'m>,
-    alternate: Option<(usize, crate::model::Stream<'m>, Vec<Token>)>,
+    alternate: Option<(usize, crate::model::Stream<'m>, Vec<Token>, u32)>,
+    stream_frame: u32,
+    replay_pos: Option<i64>,
+    gate: AutoGate,
     h0: i64,
     stoks: Vec<Token>,
     pending: Vec<f32>, // input not making a whole frame yet
@@ -104,6 +174,9 @@ impl<'m> Session<'m> {
             lang,
             stream: m.asr.stream(lang),
             alternate: None,
+            stream_frame: 0,
+            replay_pos: None,
+            gate: AutoGate::default(),
             h0: 0,
             stoks: Vec::new(),
             pending: Vec::new(),
@@ -507,32 +580,72 @@ impl<'m> Session<'m> {
         }
     }
 
-    // Both streaming decoders share the weights. The uncommitted suffix
-    // follows the larger mean token log probability, as in Models::full.
+    pub(crate) fn language_stable(&self) -> bool {
+        self.gate.locked_at.is_some()
+    }
+
     fn live(&mut self, input: Option<&[f32]>) {
-        if self.alternate.is_none() && self.langs.len() == 2 {
-            let other = self.langs[1];
-            self.alternate = Some((other, self.m.asr.stream(other), Vec::new()));
+        if self.langs.len() == 2 {
+            if let Some(fr) = input {
+                self.aud.extend_from_slice(fr);
+                if self.aud.len() as i64 > REPLAY
+                    && self.replay_pos.is_none_or(|cursor| cursor >= self.aud0 + 8 * FR)
+                {
+                    self.aud.drain(..(8 * FR) as usize);
+                    self.aud0 += 8 * FR;
+                }
+            }
+            if self.gate.reopen(self.pos, &self.stoks) {
+                self.replay_pos = Some(self.aud0);
+            }
+            if self.alternate.is_none() && !self.language_stable() {
+                let other = if self.lang == self.langs[0] { self.langs[1] } else { self.langs[0] };
+                self.alternate = Some((other, self.m.asr.stream(other), Vec::new(), (self.aud0 / FR) as u32));
+            }
         }
-        let step = |stream: &mut crate::model::Stream| match input {
-            Some(x) => stream.accept(x),
-            None => stream.finish(),
+        let step = |stream: &mut crate::model::Stream, base: u32| {
+            let mut out = match input {
+                Some(x) => stream.accept(x),
+                None => stream.finish(),
+            };
+            for t in &mut out { t.frame += base; }
+            out
         };
-        let next = step(&mut self.stream);
+        let next = step(&mut self.stream, self.stream_frame);
         let mut changed = !next.is_empty();
         self.stoks.extend(next);
-        if let Some((lang, stream, tokens)) = &mut self.alternate {
-            let next = step(stream);
-            changed |= !next.is_empty();
-            tokens.extend(next);
-            let confidence = |ts: &[Token]| {
-                if ts.is_empty() { return f32::NEG_INFINITY; }
-                ts.iter().map(|t| t.logp).sum::<f32>() / ts.len() as f32
-            };
-            if changed && confidence(tokens) > confidence(&self.stoks) {
-                core::mem::swap(lang, &mut self.lang);
-                core::mem::swap(stream, &mut self.stream);
-                core::mem::swap(tokens, &mut self.stoks);
+        if let Some((lang, stream, tokens, base)) = &mut self.alternate {
+            if let Some(cursor) = self.replay_pos {
+                // Three frames per tick let the challenger catch up without
+                // blocking the current language on a whole replay window.
+                let end = if input.is_none() { self.pos } else { (cursor + 3 * FR).min(self.pos) };
+                let audio = &self.aud[(cursor - self.aud0) as usize..(end - self.aud0) as usize];
+                let mut out = stream.accept(audio);
+                if input.is_none() { out.extend(stream.finish()); }
+                for t in &mut out { t.frame += *base; }
+                tokens.extend(out);
+                self.replay_pos = (end < self.pos).then_some(end);
+                if self.replay_pos.is_none() {
+                    align_replay(&self.stoks, tokens, &self.m.asr.pieces, *base, self.pos);
+                    changed = true;
+                }
+            } else {
+                let next = step(stream, *base);
+                changed |= !next.is_empty();
+                tokens.extend(next);
+            }
+            // Only hypotheses that end at the same sample can compete.
+            if changed && self.replay_pos.is_none() {
+                let (a, b) = live_scores(&self.stoks, tokens);
+                let swapped = b > a;
+                if swapped {
+                    core::mem::swap(lang, &mut self.lang);
+                    core::mem::swap(stream, &mut self.stream);
+                    core::mem::swap(tokens, &mut self.stoks);
+                    core::mem::swap(base, &mut self.stream_frame);
+                }
+                self.gate.compare(self.pos, self.stoks.len(), a, b, swapped);
+                if self.language_stable() { self.alternate = None; }
             }
         }
         if !changed && input.is_some() { return; }
@@ -553,7 +666,7 @@ impl<'m> Session<'m> {
                 let start = |t: &Token| self.m.asr.pieces.get(t.id as usize).is_some_and(|p| p.starts_with('▁'));
                 let cut = self.stoks.iter().position(|t| t.frame >= frame && start(t)).unwrap_or(self.stoks.len());
                 self.stoks.drain(..cut);
-                if let Some((_, _, tokens)) = &mut self.alternate {
+                if let Some((_, _, tokens, _)) = &mut self.alternate {
                     let k = tokens.iter().position(|t| t.frame >= frame && start(t)).unwrap_or(tokens.len());
                     tokens.drain(..k);
                 }
@@ -566,7 +679,7 @@ impl<'m> Session<'m> {
     fn frame(&mut self, fr: &[f32]) {
         let mut f = vec![0.0; FR as usize];
         f[..fr.len()].copy_from_slice(fr);
-        // The streaming-only path does not need VAD, turn detection or audio replay.
+        // Only bilingual live streams retain a short replay window.
         if self.lab_ms == 0 {
             self.pos += fr.len() as i64;
             self.live(Some(fr));
@@ -760,6 +873,54 @@ pub(crate) fn close(w: &str, finished: bool, lang: &crate::model::LangInfo) -> S
 mod tests {
     use super::*;
     use crate::model::LangInfo;
+
+    #[test]
+    fn replay_keeps_whole_words_before_the_shared_audio() {
+        let pieces = ["▁ear", "ly", "▁later", "▁new"].map(String::from);
+        let token = |id, frame| Token { id, frame, logp: -0.2 };
+        let live = [token(0, 40), token(1, 44), token(2, 60)];
+        let mut replay = vec![token(1, 43), token(3, 60)];
+        align_replay(&live, &mut replay, &pieces, 42, 4 * SR);
+        assert_eq!(replay.iter().map(|t| t.id).collect::<Vec<_>>(), [0, 1, 3]);
+        let mut overlap = vec![token(2, 20), token(3, 40)];
+        align_replay(&live, &mut overlap, &pieces, 20, 4 * SR);
+        assert_eq!(overlap.len(), 1);
+        assert_eq!(overlap[0].id, 3);
+    }
+
+    #[test]
+    fn auto_compares_recent_tokens_on_the_same_clock() {
+        let old = Token { id: 1, frame: 100, logp: -0.02 };
+        let new = Token { frame: 151, logp: -0.30, ..old };
+        let (a, b) = live_scores(&[old], &[new]);
+        assert!(b > a);
+        assert_eq!(live_scores(&[new], &[old]), (b, a));
+        assert_eq!(live_scores(&[old, new], &[new]), (b, b));
+        assert_eq!(live_scores(&[old], &[old]), (old.logp, old.logp));
+    }
+
+    #[test]
+    fn auto_needs_repeated_evidence_and_reopens_on_conflict() {
+        let mut gate = AutoGate::default();
+        for _ in 0..5 {
+            gate.compare(3 * SR, 5, -0.2, -0.5, false);
+            gate.compare(3 * SR, 8, -0.2, -0.22, false);
+        }
+        assert!(gate.locked_at.is_none());
+        for _ in 0..2 { gate.compare(3 * SR, 8, -0.2, -0.5, false); }
+        gate.compare(3 * SR, 8, -0.2, -0.5, true);
+        for _ in 0..2 { gate.compare(3 * SR, 8, -0.2, -0.5, false); }
+        assert!(gate.locked_at.is_none());
+        gate.compare(3 * SR, 8, -0.2, -0.5, false);
+        let token = Token { id: 1, frame: 75, logp: -0.1 };
+        assert!(!gate.reopen(4 * SR, &[token; 5]));
+        assert!(gate.reopen(4 * SR, &[Token { logp: -0.8, ..token }; 5]));
+        assert!(gate.locked_at.is_none());
+        gate.locked_at = Some(3 * SR);
+        assert!(gate.reopen(6 * SR, &[token]));
+        gate.locked_at = Some(3 * SR);
+        assert!(gate.reopen(9 * SR, &[Token { frame: 224, ..token }]));
+    }
 
     /// The end-of-turn rules' marks: no mark or a plain full stop is closed ("..." or the full stop); ? ! "..." stay;
     /// Khmer is never closed.

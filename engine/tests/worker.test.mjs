@@ -173,3 +173,32 @@ if (dir) for (const variant of ['base3', 'fast3']) {
     }
   })
 }
+
+if (dir) for (const variant of ['base3', 'fast3']) {
+  test(variant + ' preserves words before the replay window when Auto switches languages.', async () => {
+    const request = client(dir + '/workers/worker.js')
+    const ready = await request('init', { sessionId: '', wasm: read(dir + '/wasm/' + variant + '.wasm'),
+      model: gunzipSync(read(dir + '/models/en-es-it-pt.tzf.gz')),
+      vad: gunzipSync(read(dir + '/models/silero_vad.onnx.gz')) })
+    assert.equal(ready.type, 'ready')
+    const bytes = Buffer.concat([read(pcmDir + '/en.raw'), Buffer.alloc(16000 * 4), read(pcmDir + '/es.raw')])
+    const pcm = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.length / 4)
+    await request('start', { mode: 'realtime', languages: ['es', 'en'], words: [] })
+    const words = []
+    let stable = false
+    for (let start = 0; start < pcm.length; start += 640) {
+      const part = pcm.subarray(start, start + 640)
+      const r = await request('push', { start, end: start + part.length, pcm: part })
+      assert.equal(r.type, 'result')
+      words.push(...r.committed)
+      if (r.stable && r.language === 'en') stable = true
+    }
+    const result = await request('finish', { start: pcm.length, end: pcm.length })
+    words.push(...result.committed)
+    assert.ok(stable)
+    assert.equal(result.language, 'es')
+    assert.match(words.map(w => w.text).join(' '), /windows\. Good/i)
+    assert.equal(words.filter(w => /windows/i.test(w.text)).length, 1)
+    assert.ok(words.every((w, i) => w.end >= w.start && (!i || w.start >= words[i - 1].end)))
+  })
+}
