@@ -328,7 +328,7 @@ pre{font-size:12px;padding:16px}footer{align-items:flex-start;flex-direction:col
 <div class="intro" id="home"><nav class="wrap" aria-label="Main"><a class="logo" href="#home"><svg><use href="#brand"/></svg>Murmur</a>
 <div><a class="wide" href="#how">How it works</a><a href="#developers">Developers</a><a href="#faq" class="wide">FAQ</a><a class="git" href="https://github.com/syalia-srl/murmur">GitHub <svg><use href="#arrow"/></svg></a></div></nav>
 <main class="wrap hero">
-<div class="badge">Open source · v0.2.0</div>
+<div class="badge">Open source · v0.3.0</div>
 <h1>Your browser <span>takes dictation.</span></h1>
 <p class="lead">Murmur turns speech into text in English and Spanish.<br> Your audio stays on your device.</p>
 <div class="stage">
@@ -361,7 +361,7 @@ pre{font-size:12px;padding:16px}footer{align-items:flex-start;flex-direction:col
 <article><svg><use href="#lock"/></svg><h3>Private audio</h3><p>Murmur processes speech locally. Your voice and transcript stay in your browser.</p></article>
 <article><svg><use href="#brand"/></svg><h3>Live text</h3><p>Words appear as you speak. Murmur revises the latest phrase as it hears more context.</p></article>
 <article><svg><use href="#offline"/></svg><h3>Offline use</h3><p>The offline bundle includes the models and the engine. A local app can run both without internet access.</p></article>
-<article><svg><use href="#code"/></svg><h3>Open source</h3><p>The GPL covers the library and recognition engine. You can inspect the code, modify it and host it yourself.</p></article>
+<article><svg><use href="#code"/></svg><h3>Open source</h3><p>The Apache License 2.0 covers Murmur and TinyASR. You can inspect the code, modify it and host it yourself.</p></article>
 </div></section>
 <section class="section" id="how">
 <div class="split"><div><div class="eyebrow">How it works</div><h2>Your browser runs the model.</h2><p>Murmur loads the speech model on first use. A worker runs the decoder with WebAssembly while the page stays responsive. Your browser can reuse the cached files next time.</p></div>
@@ -376,7 +376,7 @@ pre{font-size:12px;padding:16px}footer{align-items:flex-start;flex-direction:col
 <p>Your app owns the interface. Murmur takes a microphone, an audio file, a media stream or raw samples and returns text and word timings.</p>
 <div class="links"><a class="btn primary" href="./help.html">API guide <svg><use href="#arrow"/></svg></a><a href="./playground/#embed">Integration tools ↗</a></div>
 </div>
-<div class="code"><div class="tools"><span>JavaScript · v0.2.0</span><a href="https://syalia.com/murmur/v0.2.0/murmur.js">murmur.js ↗</a></div>
+<div class="code"><div class="tools"><span>JavaScript · v0.3.0</span><a href="https://syalia.com/murmur/v0.3.0/murmur.js">murmur.js ↗</a></div>
 <pre><code><strong>const</strong> mic = Murmur.create({
   mode: <em>"realtime"</em>
 })
@@ -388,8 +388,8 @@ mic.on(<em>"update"</em>, ({ text }) => {
 startButton.onclick = () => mic.start()
 stopButton.onclick = () => mic.stop()</code></pre></div>
 </section>
-<section class="section split" id="downloads"><div><div class="eyebrow">Murmur 0.2.0</div><h2>Offline bundle</h2><p>The archive includes the script, workers, models, WebAssembly modules, guide and licenses.</p></div>
-<div><div class="links"><a class="btn" href="https://github.com/syalia-srl/murmur/releases/download/v0.2.0/murmur-offline-v0.2.0.zip">Offline ZIP · 37 MB ↓</a><a href="https://github.com/syalia-srl/murmur/releases/download/v0.2.0/murmur-source-v0.2.0.zip">Source ZIP ↓</a><a href="https://github.com/syalia-srl/murmur/releases/tag/v0.2.0">Release notes ↗</a></div></div>
+<section class="section split" id="downloads"><div><div class="eyebrow">Murmur v0.3.0</div><h2>Offline bundle</h2><p>The archive includes the script, workers, models, WebAssembly modules, guide and licenses.</p></div>
+<div><div class="links"><a class="btn" href="https://github.com/syalia-srl/murmur/releases/download/v0.3.0/murmur-offline-v0.3.0.zip">Offline ZIP · 37 MB ↓</a><a href="https://github.com/syalia-srl/murmur/releases/download/v0.3.0/murmur-source-v0.3.0.zip">Source ZIP ↓</a><a href="https://github.com/syalia-srl/murmur/releases/tag/v0.3.0">Release notes ↗</a></div></div>
 </section>
 <section class="section split" id="faq"><div><div class="eyebrow">FAQ</div><h2>Common questions</h2></div>
 <div>
@@ -398,14 +398,14 @@ stopButton.onclick = () => mic.stop()</code></pre></div>
 <details><summary>Does the demo work offline?</summary><p>The hosted page needs a connection for its first load. The <a href="./help.html#offline">offline guide</a> explains how a local app can serve the complete package.</p></details>
 <details><summary>Can I use a phone?</summary><p>The browser needs WebAssembly and microphone support. Performance varies by device. The automated tests cover Chromium, Firefox and WebKit. Physical phone testing remains pending.</p></details>
 <details><summary>How accurate is the transcript?</summary><p>Noise, accents and unfamiliar words can affect recognition. You can edit the final text before copying it.</p></details>
-<details><summary>Which license covers the code?</summary><p>Murmur uses the <a href="https://github.com/syalia-srl/murmur/blob/v0.2.0/LICENSE">GNU GPL version 3 or later</a>. The bundle includes notices for its dependencies.</p></details>
+<details><summary>Which license covers the code?</summary><p>Murmur uses the <a href="https://github.com/syalia-srl/murmur/blob/v0.3.0/LICENSE">Apache License 2.0</a>. The bundle includes notices for its dependencies.</p></details>
 </div></section>
-<footer><span>Murmur by <a href="https://syalia.com/">Syalia ↗</a></span><div class="links"><a href="#downloads">Downloads</a><a href="./help.html">Documentation</a><a href="https://github.com/syalia-srl/murmur">GitHub</a><a href="https://github.com/syalia-srl/murmur/blob/v0.2.0/LICENSE">GPLv3+</a></div></footer>
+<footer><span>Murmur by <a href="https://syalia.com/">Syalia ↗</a></span><div class="links"><a href="#downloads">Downloads</a><a href="./help.html">Documentation</a><a href="https://github.com/syalia-srl/murmur">GitHub</a><a href="https://github.com/syalia-srl/murmur/blob/v0.3.0/LICENSE">Apache-2.0</a></div></footer>
 </div>
 <dialog id="codeDialog" aria-labelledby="modalName"><div class="tools"><span id="modalName">Live demo · JavaScript</span><button id="dismiss" aria-label="Close dialog">✕</button></div><pre id="codeText"></pre></dialog>
 <script id="runtime">
 const $ = id => document.getElementById(id)
-const sdkUrl = 'https://syalia.com/murmur/v0.2.0/murmur.js'
+const sdkUrl = 'https://syalia.com/murmur/v0.3.0/murmur.js'
 let current, loading, level = 0, lastLevel = 0, meterTime = 0
 let state = 'example', exampleLanguage = 'en', lastExample = 0
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
