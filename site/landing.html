@@ -8,7 +8,7 @@ function followBookmark() {
 followBookmark()
 window.addEventListener('hashchange', followBookmark)
 </script>
-<title>Murmur · Private voice dictation by Syalia</title>
+<title>A local-first, multilingual, realtime dictation engine for your browser.</title>
 <meta name="description" content="Murmur turns speech into text in English and Spanish. Your browser processes the audio on your device.">
 <style>/*FONTS*/
 :root{color-scheme:dark;--bg:#060b14;--line:#253140;--soft:#aab8ca;--mint:#66ecd0;--display:"Space Grotesk",sans-serif}
@@ -35,8 +35,8 @@ svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.75;strok
 .badge:before,.badge:after{content:"";height:1px;width:28px;background:#67e7d870}
 h1,h2,h3,p{margin:0}
 h1,h2,h3{font-family:var(--display);font-weight:600;line-height:1.05;letter-spacing:-.05em}
-h1{font-size:clamp(64px,6.45vw,98px);margin:16px auto 20px;line-height:.98;letter-spacing:-.069em}
-h1 span{display:block;color:var(--mint);background:linear-gradient(108deg,#7dfbd2 30%,#58e0d9 52%,#85bcff 75%);background-clip:text;-webkit-text-fill-color:transparent;padding:0 6px 6px}
+h1{font-size:clamp(36px,5.55vw,72px);margin:16px auto 20px;line-height:1.04;letter-spacing:-.057em;text-wrap:balance}
+h1 span{display:block;color:var(--mint);background:linear-gradient(108deg,#7dfbd2 30%,#58e0d9 52%,#85bcff 75%);background-clip:text;-webkit-text-fill-color:transparent;padding-bottom:.1em}
 .lead{font-size:clamp(16px,1.35vw,19px);color:#bac9d8;line-height:1.58;margin:auto;max-width:590px;text-wrap:balance}
 .stage{position:relative;margin:39px auto 0}
 canvas{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:100vw;height:540px;pointer-events:none;z-index:-1}
@@ -56,6 +56,15 @@ option{background:#142333}
 #editor{width:100%;min-height:84px;max-height:40vh;resize:vertical;color:white;background:none;border:0;text-align:left;padding:6px;font-size:22px;border-bottom:1px solid var(--line)}
 .text{display:grid;align-items:center;min-height:112px;padding:16px 2px 22px}
 #draft{color:#92a7bc}
+#percent{color:var(--mint);font-size:14px;font-variant-numeric:tabular-nums}
+#percent:empty{display:none}
+#preparation{display:block;appearance:none;width:min(88%,380px);height:7px;margin:17px auto 0;border:0;border-radius:8px;overflow:hidden;background:#2c4151;accent-color:var(--mint)}
+#preparation::-webkit-progress-bar{background:transparent}
+#preparation::-webkit-progress-value{background:linear-gradient(90deg,#4bc8e2,var(--mint));border-radius:8px}
+#preparation::-moz-progress-bar{background:linear-gradient(90deg,#4bc8e2,var(--mint));border-radius:8px}
+#preparation:indeterminate{background:linear-gradient(90deg,transparent,var(--mint),transparent) center/50% 100% no-repeat #2c4151;animation:preparing 1.4s ease-in-out infinite alternate}
+#preparation:indeterminate::-moz-progress-bar{background:transparent}
+@keyframes preparing{from{background-position:-50%}to{background-position:150%}}
 [data-state=example] #draft{color:var(--mint)}
 [data-state=example] #transcript:after,[data-state=live] #transcript:after{content:'';background:var(--mint);width:2px;height:.95em;display:inline-block;margin-left:4px;vertical-align:-.1em;animation:blink 1.15s steps(2) infinite}
 @keyframes blink{50%{opacity:0}}
@@ -112,7 +121,7 @@ footer .links a:not(.btn){color:inherit}
 @media(max-width:950px){.features{grid-template-columns:1fr 1fr}.split{grid-template-columns:1fr;gap:36px}.section{padding:66px 0}.hero{padding-top:36px}nav div{gap:20px}}
 @media(max-width:700px){
 .wrap{width:calc(100% - 36px)}nav{height:66px}nav div{gap:17px;font-size:13px}nav .wide{display:none}.git{padding:6px 11px;font-size:12px;gap:6px}.logo{font-size:21px;gap:7px}.logo svg{width:30px}
-.hero{padding:39px 0 62px}h1{font-size:clamp(40px,11.8vw,68px);line-height:1.01;margin:18px 0 15px}
+.hero{padding:32px 0 62px}h1{font-size:clamp(30px,9vw,48px);line-height:1.06;margin:18px 0 15px}
 .lead{font-size:16px;max-width:420px}.stage{margin-top:46px}.demo{padding:13px 15px 18px;border-radius:21px}.text{min-height:122px;padding:15px 2px}
 .btn{min-height:46px;padding:0 16px;font-size:13px;gap:7px}.buttons{gap:8px}
 #hint{margin-top:14px}.related{margin-top:23px}
@@ -121,6 +130,7 @@ h3{font-size:19px}article p{font-size:14px}.section{padding:56px 0}.features{mar
 pre{font-size:12px;padding:16px}footer{align-items:flex-start;flex-direction:column}
 }
 @media(max-width:400px){.btn{padding:0 12px}.features{grid-template-columns:1fr}.buttons{gap:6px}.related{gap:11px}.lang{font-size:12px}}
+@media(max-width:350px){nav div{gap:9px}.hero{padding-top:16px}.stage{margin-top:24px}.text{min-height:108px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 </style></head>
 <body>
@@ -140,15 +150,15 @@ pre{font-size:12px;padding:16px}footer{align-items:flex-start;flex-direction:col
 <div><a class="wide" href="#how">How it works</a><a href="#developers">Developers</a><a href="#faq" class="wide">FAQ</a><a class="git" href="https://github.com/syalia-srl/murmur">GitHub <svg><use href="#arrow"/></svg></a></div></nav>
 <main class="wrap hero">
 <div class="badge">Open source · {{version}}</div>
-<h1>Your browser <span>takes dictation.</span></h1>
+<h1>A local-first, multilingual, realtime <span>dictation engine for your browser.</span></h1>
 <p class="lead">Murmur turns speech into text in English and Spanish.<br> Your audio stays on your device.</p>
 <div class="stage">
 <canvas id="wave" aria-hidden="true"></canvas>
 <section id="demo" data-state="example" class="demo" aria-label="Murmur dictation">
-<div class="tools"><span id="state" class="tag">Example</span><div id="meter" hidden aria-hidden="true"></div>
+<div class="tools"><span id="state" class="tag">Example</span><span id="percent" aria-hidden="true"></span><div id="meter" hidden aria-hidden="true"></div>
 <label class="lang"><svg><use href="#globe"/></svg><span id="choice">Auto</span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg><select id="lang" aria-label="Recognition language"><option value="">Auto</option><option value="en">English</option><option value="es">Spanish</option></select></label></div>
 <div class="text">
-<div id="transcript"><span id="fixed">The meeting starts </span><span id="draft">at nine.</span></div>
+<div id="transcript"><span id="fixed">The meeting starts </span><span id="draft">at nine.</span><progress id="preparation" aria-label="Speech model preparation" max="100" hidden></progress></div>
 <textarea id="editor" aria-label="Editable transcript" hidden></textarea>
 </div>
 <div class="buttons">
@@ -246,9 +256,12 @@ function show(next, label, message) {
   $('abort').hidden = !['live','preparing','file','finishing','permission'].includes(next)
   $('editor').hidden = $('copy').hidden = $('again').hidden = next !== 'done'
   $('transcript').hidden = next === 'done'
+  $('preparation').hidden = next !== 'preparing'
+  $('preparation').removeAttribute('value')
+  $('percent').textContent = ''
   $('hint').textContent = message
   $('hint').className = next === 'error' ? 'error' :
-    ['preparing','file','finishing','permission'].includes(next) ? 'busy' : ''
+    ['file','finishing','permission'].includes(next) ? 'busy' : ''
 }
 
 function sdk() {
@@ -328,9 +341,20 @@ async function begin(file) {
       mode: file ? 'batch' : 'realtime',
       languages: language ? [language] : ['es','en']
     })
-    mic.on('progress', ({cached}) => {
+    mic.on('progress', ({loaded, total, cached}) => {
       if (current !== take || state !== 'preparing') return
-      const msg = cached ? 'Your browser is reading a cached file.' : 'Your browser is downloading the engine and models.'
+      // The SDK reports each asset separately. Only the speech model exceeds 10 MB.
+      if (!(total > 10_000_000)) return
+      if (loaded >= total) {
+        $('preparation').removeAttribute('value')
+        $('percent').textContent = ''
+        $('hint').textContent = 'Murmur is starting the engine.'
+        return
+      }
+      const percent = Math.floor(100 * loaded / total)
+      $('preparation').value = percent
+      $('percent').textContent = percent + '%'
+      const msg = cached ? 'Your browser is reading the cached speech model.' : 'Your browser is downloading the speech model.'
       if ($('hint').textContent !== msg) $('hint').textContent = msg
     })
     mic.on('level', event => {
