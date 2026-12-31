@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import zipfile
 
-TAG = 'v0.2.0'
+TAG = 'v0.3.0'
 ZIP = f'murmur-offline-{TAG}.zip'
 SOURCE = f'murmur-source-{TAG}.zip'
 FONTS = ['inter-OFL.txt', 'spacegrotesk-OFL.txt', 'material-icons.txt']
@@ -78,7 +78,8 @@ def build(root):
     for pattern in [
         'engine/*.sh', 'engine/*.md', 'engine/*.js', 'engine/*.sha256',
         'engine/tests/*.sh', 'engine/tests/*.mjs', 'engine/licenses/*.txt',
-        'engine/tinyasr/*.toml', 'engine/tinyasr/src/*.rs',
+        'engine/tinyasr/*.toml', 'engine/tinyasr/src/*.rs', 'engine/tinyasr/src/lid/*.rs',
+        'engine/tinyasr/include/*.h', 'engine/tinyasr/README.md',
         'engine/tinyasr/web/wasm/*.toml', 'engine/tinyasr/web/wasm/src/*.rs',
         'sdk/*.js', 'sdk/*.mjs', 'sdk/tests/*.mjs', 'site/*.md', 'site/*.mjs', 'site/landing.html',
         'site/tests/*.mjs', 'scripts/*.py', 'scripts/*.sh', 'tests/*.mjs',

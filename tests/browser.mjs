@@ -64,7 +64,7 @@ async function check(name, host, assets) {
       await context.route('**/*', route => {
         const url = new URL(route.request().url())
         if (!offline && url.origin === 'https://syalia.com' && route.request().method() === 'GET' &&
-            url.pathname.startsWith('/murmur/v0.2.0/')) {
+            url.pathname.startsWith('/murmur/v0.3.0/')) {
           const file = url.pathname.slice('/murmur/'.length)
           observed.add(file)
           return route.fulfill({ path:join('dist', file), headers:{'Access-Control-Allow-Origin':'*'} })
@@ -175,7 +175,7 @@ async function check(name, host, assets) {
       await demo.locator('#sources [data-type=' + type + ']').click()
       const html = await demo.locator('#snippet').textContent()
       assert(html.includes(delivery === 'local' ? './murmur/murmur.js'
-        : 'https://syalia.com/murmur/v0.2.0/murmur.js'))
+        : 'https://syalia.com/murmur/v0.3.0/murmur.js'))
       writeFileSync(join(tmp,destination+'.html'), html)
     }
     await example('file','batch','cdn','cross')
@@ -305,7 +305,7 @@ async function check(name, host, assets) {
 }
 
 try {
-  run('python3',['-m','zipfile','-e','dist/murmur-offline-v0.2.0.zip',tmp])
+  run('python3',['-m','zipfile','-e','dist/murmur-offline-v0.3.0.zip',tmp])
   run('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost',
     '-keyout',join(work,'key'),'-out',join(work,'cert')])
   run('ffmpeg',['-loglevel','error','-f','lavfi','-i',`flite=text='${en}':voice=slt`,'-ar','16000',join(tmp,'en.wav')])

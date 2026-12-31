@@ -41,7 +41,7 @@ jobs:
           rustup component add rust-docs
           mkdir -p "$MURMUR_ASSETS"
           while read -r hash file; do
-            curl -fsSL --retry 3 "https://raw.githubusercontent.com/dkaraush/tinyasr/70dc7786290e6481693242ab9f296b6e446576e1/models/$file" -o "$MURMUR_ASSETS/$file"
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/models/$file" -o "$MURMUR_ASSETS/$file"
           done < engine/models.sha256
           npm ci --ignore-scripts
           if [[ "${{ github.event.repository.private }}" == "false" ]]; then

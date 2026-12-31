@@ -9,7 +9,7 @@ import { stage } from "../stage.mjs";
 const root = "https://syalia.com/murmur/";
 const output = "dist/playground";
 await mkdir(output, { recursive: true });
-await stage("dist/murmur-offline-v0.2.0.zip", output + "/index.html", "release");
+await stage("dist/murmur-offline-v0.3.0.zip", output + "/index.html", "release");
 const wav = resolve(output, "example.wav");
 execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "lavfi", "-i",
   "flite=text='The meeting starts at nine in the morning.':voice=slt", "-ar", "16000", wav]);
@@ -30,7 +30,7 @@ try {
     if (req.method() === "GET" && req.url().startsWith(root)) {
       if (!path) return route.fulfill({ path: output + "/index.html" });
       if (path === "help.html") return route.fulfill({ path });
-      if (/^v0\.2\.0\/[\w./-]+$/.test(path)) return route.fulfill({ path: "dist/" + path });
+      if (/^v0\.3\.0\/[\w./-]+$/.test(path)) return route.fulfill({ path: "dist/" + path });
     }
     errors.push(req.method() + " " + req.url());
     return route.abort();
@@ -149,7 +149,7 @@ try {
   const options = JSON.parse(await page.textContent("#liveOptions"));
   assert.deepEqual(options.vocabulary.words, [hostile]);
   assert(!options.assets);
-  assert(await page.evaluate(() => document.getElementById("sdkUrl").href.endsWith("/v0.2.0/murmur.js")));
+  assert(await page.evaluate(() => document.getElementById("sdkUrl").href.endsWith("/v0.3.0/murmur.js")));
   await page.click("#copy");
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), source);
   await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: undefined }));

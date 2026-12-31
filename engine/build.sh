@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: Apache-2.0
 set -euo pipefail
 out=$(realpath -m "${1:?The build requires an output directory.}")
 assets=$(realpath "${MURMUR_ASSETS:?MURMUR_ASSETS must point to the two compressed models.}")

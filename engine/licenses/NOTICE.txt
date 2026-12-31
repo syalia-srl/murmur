@@ -1,12 +1,14 @@
-Murmur browser engine, 2026-12-27
+Murmur 0.3.0 browser engine
 
-Murmur includes a modified TinyASR engine. TinyASR distributes
-the engine and model files under GPL-3.0-or-later. The file LICENSE contains
-GPL version 3. The software carries no warranty. Murmur contributors distribute
-their engine changes and the classic worker under GPL-3.0-or-later.
+TinyASR distributes its source and recognition model under Apache-2.0.
+The copyright holder licenses the original Murmur code, including the SDK,
+classic worker and web pages, under Apache-2.0 starting with 0.3.0.
+The top-level LICENSE and the engine LICENSE contain the Apache terms.
+Earlier releases retain their original licenses. Third-party components
+retain their respective terms and notices.
 
 Upstream source and weights
-https://github.com/dkaraush/tinyasr/tree/70dc7786290e6481693242ab9f296b6e446576e1
+https://github.com/dkaraush/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84
 
 The upstream README identifies YODAS v3 (ESPnet, CC BY 3.0) as the main
 training corpus. The dataset card lists attribution for the individual sources.
@@ -27,23 +29,13 @@ f3aa68d990e039c19832edc9c04f79e473bf71b3 in the Silero repository at
 src/silero_vad/data/silero_vad.onnx. The build redistributes the original
 compressed files from TinyASR without modifying either model.
 
-Murmur contributors changed the session and C interface for streaming-only
-and interval-based recognition, added live language selection, limited
-decoder history, exposed reviewed sample ranges, added contextual joiner scores and changed the Cargo
-workspace and browser build on 2026-12-27. The Rust build links the local
-tinyasr crate and Rust 1.96.0 standard library. Cargo resolves no registry
-dependencies. Rust.html lists the standard library contributors, licenses
-and bundled dependencies. The worker uses browser APIs without an external
-runtime or ONNX library.
-
-Murmur contributors added adaptive bilingual streaming and a language
-stability query to the session and C interface on 2026-12-29.
-
-Murmur contributors also adjusted the Periodic buffer cut and replaced
-machine-specific optional test paths on 2026-12-27. The project distributes
-Murmur source code under GNU GPL version 3 or later without warranty.
-The release provides matching source, scripts, model files and build instructions:
-https://github.com/syalia-srl/murmur/releases/download/v0.1.0/murmur-source-v0.1.0.zip
+Murmur modified the Cargo workspace, context graph, greedy vocabulary
+scoring, optional fixture paths, file evidence and C interface on 2026-12-30. These changes expose
+phrase streams and word scores to the worker. The worker selects the
+language per phrase, bounds its history and tracks reviewed intervals.
+The worker retries an empty speech segment with trailing silence when all
+requested languages return no words. The Rust build uses the local tinyasr crate and Rust 1.96.0 standard library.
+Rust.html lists the standard library contributors, licenses and dependencies.
 
 The demo and guide embed the following third-party fonts. Each font keeps
 its own terms. The accompanying licenses directory includes their notices.

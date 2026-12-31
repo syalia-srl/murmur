@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -52,6 +53,45 @@ test('The build rejects altered model bytes before compiling.', () => {
 
 const dir = process.env.MURMUR_ENGINE_STAGE
 const pcmDir = process.env.MURMUR_ENGINE_PCM
+
+// Issue #19. tests/evaluation.py generates synthetic/spanish.raw with --synthetic.
+// The measured case is now a regression fixture, no longer an unseen evaluation.
+// MURMUR_SPANISH_PCM=/path/to/synthetic/spanish.raw node --test engine/tests/worker.test.mjs
+const spanish = process.env.MURMUR_SPANISH_PCM
+if (spanish) for (const variant of ['base3', 'fast3']) {
+  test(variant + ' bilingual correction retains the Spanish sentence after a short final pause.', async t => {
+    const bytes = read(spanish)
+    assert.equal(createHash('sha256').update(bytes).digest('hex'),
+      'f05f2646a43adde7201e4c2ed5eb165ebdf0b2dea5494cfb4a8c0b3dd0631fcb', 'The frozen Spanish input changed.')
+    const pcm = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.length / 4)
+    const stage = dir || 'dist/murmur'
+    const request = client(join(stage, 'workers/worker.js'))
+    const ready = await request('init', { sessionId: '', wasm: read(join(stage, 'wasm', variant + '.wasm')),
+      model: gunzipSync(read(join(stage, 'models/en-es-it-pt.tzf.gz'))),
+      vad: gunzipSync(read(join(stage, 'models/silero_vad.onnx.gz'))) })
+    assert.equal(ready.type, 'ready', ready.message)
+    const started = await request('start', { mode: 'realtime', languages: ['es', 'en'], words: [] })
+    assert.equal(started.type, 'started', started.message)
+    const live = []
+    for (let start = 0; start < pcm.length; start += 640) {
+      const part = pcm.subarray(start, start + 640)
+      const r = await request('push', { start, end: start + part.length, pcm: part })
+      assert.equal(r.type, 'result', r.message)
+      live.push(...r.committed)
+    }
+    const final = await request('finish', { start: pcm.length, end: pcm.length })
+    assert.equal(final.type, 'result', final.message)
+    live.push(...final.committed)
+    const fixed = await request('correct', { pcm, end: pcm.length, beamSize: 1 })
+    assert.equal(fixed.type, 'corrected', fixed.message)
+    const text = fixed.words.map(w => w.text).join(' ')
+    t.diagnostic(JSON.stringify({ samples: pcm.length, liveWords: live.length, corrected: text }))
+    assert.ok(text.trim(), 'Bilingual correction lost the entire Spanish sentence.')
+    assert.equal(fixed.language, 'es')
+    assert.match(text, /biblioteca.*mañana/iu)
+  })
+}
+
 if (dir) for (const variant of ['base3', 'fast3']) {
   test(variant + ' loads the staged models and transcribes both languages.', async t => {
     const wasm = read(dir + '/wasm/' + variant + '.wasm')
@@ -97,8 +137,10 @@ if (dir) for (const variant of ['base3', 'fast3']) {
           return [...batch.committed, ...flush.committed].map(w => w.text).join(' ')
         }
         const baseline = words.map(w => w.text).join(' ')
-        assert.match(baseline, /two bid windows/)
-        assert.match(await run(['red', 'big']), /two big windows/)
+        // The Apache decoder already hears "big" here. A competing hint
+        // must change the output and disappear on the next take.
+        assert.match(baseline, /two big windows/)
+        assert.match(await run(['bid']), /two bid windows/)
         assert.equal(await run([]), baseline)
       }
       const strategy = lang === 'es' ? 'periodic' : 'background'
@@ -175,7 +217,7 @@ if (dir) for (const variant of ['base3', 'fast3']) {
 }
 
 if (dir) for (const variant of ['base3', 'fast3']) {
-  test(variant + ' preserves words before the replay window when Auto switches languages.', async () => {
+  test(variant + ' preserves the previous phrase when Auto switches languages.', async () => {
     const request = client(dir + '/workers/worker.js')
     const ready = await request('init', { sessionId: '', wasm: read(dir + '/wasm/' + variant + '.wasm'),
       model: gunzipSync(read(dir + '/models/en-es-it-pt.tzf.gz')),
