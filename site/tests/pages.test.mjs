@@ -14,6 +14,9 @@ test("The landing page and playground share one release without loading the engi
   await pages(zip, root);
   const home = await readFile(join(root, "index.html"), "utf8");
   const lab = await readFile(join(root, "playground/index.html"), "utf8");
+  const title = "A local-first, multilingual, realtime dictation engine for your browser.";
+  assert.ok(home.includes(`<title>${title}</title>`));
+  assert.equal(home.match(/<h1>(.*?)<\/h1>/)[1].replace(/<\/?span>/g, ""), title);
   assert.doesNotMatch(home, /<script[^>]+src=|\{\{|\/\*FONTS\*\//);
   assert.equal(home.match(/@font-face {/g).length, 2);
   assert.ok(home.includes("Offline ZIP · 2 MB"));
@@ -37,4 +40,44 @@ test("The landing page and playground share one release without loading the engi
     });
     assert.deepEqual(redirects, ["#try", "#embed"].includes(hash) ? ["./playground/?x=1" + hash] : []);
   }
+});
+
+test("The preparation bar follows the speech model and ignores cancelled loads", async () => {
+  const page = await readFile(new URL("../landing.html", import.meta.url), "utf8");
+  const nodes = {};
+  const document = { getElementById(id) {
+    return nodes[id] ??= { dataset: {}, style: {}, parentElement: {}, removeAttribute(key) { delete this[key]; } };
+  }};
+  let progress;
+  const Murmur = { create: () => ({
+    on(name, fn) { if (name === "progress") progress = fn; },
+    prepare() { return new Promise(() => {}); },
+    destroy() {}
+  }) };
+  runInNewContext(page.match(/<script id="runtime">([\s\S]*?)<\/script>/)[1], {
+    document, Murmur, window: { Murmur, addEventListener() {} }, matchMedia: () => ({ matches: true }), performance
+  });
+  nodes.speak.onclick();
+  await Promise.resolve();
+  assert.equal(nodes.preparation.hidden, false);
+  progress({ loaded: 500, total: null });
+  progress({ loaded: 900000, total: 1900000 });
+  assert.equal(nodes.preparation.value, undefined);
+  progress({ loaded: 8000000, total: 32000000 });
+  assert.equal(nodes.preparation.value, 25);
+  assert.equal(nodes.percent.textContent, "25%");
+  nodes.abort.onclick();
+  assert.equal(nodes.preparation.hidden, true);
+  const cancelled = progress;
+  nodes.speak.onclick();
+  await Promise.resolve();
+  cancelled({ loaded: 16000000, total: 32000000 });
+  assert.equal(nodes.preparation.value, undefined);
+  progress({ loaded: 24000000, total: 32000000, cached: true });
+  assert.equal(nodes.preparation.value, 75);
+  assert.match(nodes.hint.textContent, /cached/);
+  progress({ loaded: 32000000, total: 32000000, cached: true });
+  assert.equal(nodes.preparation.value, undefined);
+  assert.equal(nodes.percent.textContent, "");
+  assert.equal(nodes.preparation.hidden, false);
 });
